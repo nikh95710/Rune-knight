@@ -1,0 +1,3328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Embercrest" />
+  <meta name="theme-color" content="#090d12" />
+  <meta name="application-name" content="Embercrest" />
+  <meta name="apple-touch-fullscreen" content="yes" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <title>Embercrest</title>
+  <style>
+    /* ==========================================================================
+       CORE RESET, TRIFORCE/SHRINE THEME & iOS VIEWPORT LOCKDOWN
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #090d12;
+      font-family: 'Courier New', Courier, monospace;
+      color: #fef9c3;
+      touch-action: none;
+      overscroll-behavior: none;
+      position: fixed;
+      inset: 0;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #14221d 0%, #070a0f 100%);
+    }
+
+    canvas#gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* ==========================================================================
+       SAFE-AREA AWARE ZELDA/TRIFORCE HUD OVERLAY
+       ========================================================================== */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding-top: max(10px, env(safe-area-inset-top));
+      padding-left: max(10px, env(safe-area-inset-left));
+      padding-right: max(10px, env(safe-area-inset-right));
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 20;
+      gap: 6px;
+    }
+
+    .hud-panel {
+      background: linear-gradient(180deg, rgba(16, 31, 26, 0.92) 0%, rgba(9, 15, 22, 0.95) 100%);
+      border: 2px solid #c89d28;
+      box-shadow: 0 5px 16px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(254, 240, 138, 0.22);
+      border-radius: 10px;
+      padding: 7px 9px;
+      pointer-events: auto;
+      touch-action: manipulation;
+    }
+
+    .stat-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .stat-row:last-child { margin-bottom: 0; }
+
+    .stat-label {
+      font-size: 10px;
+      font-weight: bold;
+      letter-spacing: 0.4px;
+      width: 36px;
+      color: #fde68a;
+    }
+
+    .bar-track {
+      width: 96px;
+      height: 10px;
+      background: #0b1118;
+      border: 1px solid #85641a;
+      border-radius: 4px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    @media (min-width: 640px) {
+      .hud-panel { padding: 8px 11px; }
+      .stat-label { font-size: 11px; width: 40px; }
+      .bar-track { width: 152px; height: 13px; }
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 100%;
+      transition: width 0.12s ease-out;
+    }
+
+    #hp-fill { background: linear-gradient(90deg, #991b1b, #ef4444, #f87171); }
+    #mp-fill { background: linear-gradient(90deg, #047857, #10b981, #6ee7b7); }
+    #nova-fill { background: linear-gradient(90deg, #b45309, #f59e0b, #fde047); }
+
+    .powerup-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 5px;
+    }
+
+    .badge {
+      font-size: 9px;
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(250, 204, 21, 0.2);
+      color: #7c725a;
+      font-weight: bold;
+    }
+    .badge.unlocked-fire {
+      background: rgba(234, 88, 12, 0.25);
+      border-color: #f97316;
+      color: #fdba74;
+    }
+    .badge.unlocked-whirl {
+      background: rgba(14, 165, 233, 0.25);
+      border-color: #38bdf8;
+      color: #bae6fd;
+    }
+    .badge.unlocked-nova {
+      background: rgba(234, 179, 8, 0.28);
+      border-color: #facc15;
+      color: #fef08a;
+    }
+
+    .hud-center {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .crest-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    #stage-title {
+      font-size: 12px;
+      font-weight: bold;
+      color: #facc15;
+      text-shadow: 0 2px 4px #000;
+      letter-spacing: 0.6px;
+    }
+
+    #biome-subtitle {
+      font-size: 10px;
+      color: #bbf7d0;
+      opacity: 0.92;
+    }
+
+    #enemy-counter {
+      font-size: 10px;
+      color: #fde047;
+      font-weight: bold;
+    }
+
+    .hud-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 5px;
+    }
+
+    .hud-btn {
+      background: linear-gradient(180deg, #1b362b 0%, #101c24 100%);
+      border: 1.5px solid #c89d28;
+      color: #fef9c3;
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: bold;
+      padding: 6px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+      touch-action: manipulation;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+      transition: transform 0.08s, border-color 0.15s;
+    }
+    .hud-btn:active { transform: scale(0.94); }
+    .hud-btn.accent {
+      background: linear-gradient(180deg, #854d0e 0%, #422006 100%);
+      border-color: #fde047;
+      color: #fef08a;
+    }
+
+    /* ==========================================================================
+       BOSS HEALTH BAR
+       ========================================================================== */
+    #boss-hud {
+      position: absolute;
+      top: max(84px, calc(env(safe-area-inset-top) + 76px));
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(92vw, 480px);
+      background: linear-gradient(180deg, rgba(24, 12, 26, 0.92) 0%, rgba(12, 9, 18, 0.94) 100%);
+      border: 2px solid #d97706;
+      border-radius: 10px;
+      padding: 7px 12px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.8), 0 0 15px rgba(220, 38, 38, 0.35);
+      z-index: 19;
+      display: none;
+      pointer-events: none;
+    }
+
+    #boss-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+      gap: 6px;
+    }
+
+    #boss-name {
+      font-size: 11px;
+      font-weight: bold;
+      color: #fca5a5;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+    }
+
+    #boss-phase-tag {
+      font-size: 9px;
+      font-weight: bold;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #7f1d1d;
+      color: #fef08a;
+      border: 1px solid #f59e0b;
+      white-space: nowrap;
+    }
+
+    #boss-bar-track {
+      width: 100%;
+      height: 12px;
+      background: #1c1017;
+      border: 1px solid #991b1b;
+      border-radius: 5px;
+      overflow: hidden;
+    }
+
+    #boss-bar-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #991b1b, #dc2626, #f59e0b);
+      transition: width 0.1s linear;
+    }
+
+    /* ==========================================================================
+       iOS TOUCH CONTROLS (FLOATING THUMBSTICK + ACTION BUTTONS)
+       ========================================================================== */
+    #touch-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 15;
+      pointer-events: none;
+    }
+
+    #joystick-zone {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 52%;
+      height: 68%;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    #joystick-base {
+      position: absolute;
+      width: 112px;
+      height: 112px;
+      margin-left: -56px;
+      margin-top: -56px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(22, 163, 74, 0.16) 0%, rgba(250, 204, 21, 0.2) 100%);
+      border: 2px solid rgba(250, 204, 21, 0.55);
+      box-shadow: 0 0 18px rgba(0, 0, 0, 0.5);
+      display: none;
+      pointer-events: none;
+    }
+
+    #joystick-nub {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 46px;
+      height: 46px;
+      margin-left: -23px;
+      margin-top: -23px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #4ade80, #15803d 65%, #ca8a04 100%);
+      border: 2px solid #fef08a;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.65);
+    }
+
+    #action-buttons {
+      position: absolute;
+      right: max(14px, env(safe-area-inset-right));
+      bottom: max(16px, env(safe-area-inset-bottom));
+      width: 195px;
+      height: 195px;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    .touch-btn {
+      position: absolute;
+      border-radius: 50%;
+      font-family: inherit;
+      font-weight: bold;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border: 2.5px solid rgba(254, 240, 138, 0.75);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.65), inset 0 2px 5px rgba(255, 255, 255, 0.3);
+      transition: transform 0.06s ease;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .touch-btn:active, .touch-btn.pressed {
+      transform: scale(0.9);
+    }
+
+    .touch-btn span.key-hint {
+      font-size: 9px;
+      opacity: 0.85;
+      margin-top: 1px;
+    }
+
+    #btn-sword {
+      width: 78px;
+      height: 78px;
+      right: 4px;
+      bottom: 6px;
+      background: radial-gradient(circle at 30% 30%, #22c55e, #14532d);
+      border-color: #fde047;
+      font-size: 13px;
+    }
+
+    #btn-fire {
+      width: 64px;
+      height: 64px;
+      right: 92px;
+      bottom: 16px;
+      background: radial-gradient(circle at 30% 30%, #f97316, #9a3412);
+      border-color: #fdba74;
+      font-size: 12px;
+    }
+
+    #btn-dash {
+      width: 60px;
+      height: 60px;
+      right: 12px;
+      bottom: 94px;
+      background: radial-gradient(circle at 30% 30%, #2563eb, #1e3a8a);
+      border-color: #93c5fd;
+      font-size: 11px;
+    }
+
+    #btn-nova {
+      width: 64px;
+      height: 64px;
+      right: 84px;
+      bottom: 92px;
+      background: radial-gradient(circle at 30% 30%, #facc15, #b45309);
+      border-color: #fef08a;
+      color: #1c1917;
+      font-size: 11px;
+      display: none;
+      animation: pulseNova 1.6s infinite alternate;
+    }
+
+    @keyframes pulseNova {
+      from { box-shadow: 0 0 8px rgba(250, 204, 21, 0.5); }
+      to { box-shadow: 0 0 22px rgba(250, 204, 21, 0.95); }
+    }
+
+    /* ==========================================================================
+       OVERLAYS & MODALS (iOS MOMENTUM SCROLLING & SAFE-AREA PADDING)
+       ========================================================================== */
+    .overlay-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(6, 10, 15, 0.84);
+      -webkit-backdrop-filter: blur(4px);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      z-index: 60;
+      pointer-events: auto;
+      touch-action: pan-y;
+    }
+
+    .modal-card {
+      background: linear-gradient(180deg, #162922 0%, #0d151e 100%);
+      border: 2px solid #eab308;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.88), inset 0 0 0 1px rgba(254, 240, 138, 0.22);
+      border-radius: 14px;
+      width: min(94vw, 560px);
+      max-height: 86dvh;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      touch-action: pan-y;
+      padding: 18px;
+      text-align: center;
+      position: relative;
+      z-index: 61;
+      pointer-events: auto;
+    }
+
+    .modal-title {
+      font-size: 18px;
+      font-weight: bold;
+      color: #facc15;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+      margin-bottom: 6px;
+      letter-spacing: 0.8px;
+    }
+
+    .modal-subtitle {
+      font-size: 12px;
+      color: #d1fae5;
+      margin-bottom: 14px;
+      line-height: 1.45;
+    }
+
+    .primary-btn {
+      background: linear-gradient(180deg, #16a34a 0%, #15803d 55%, #ca8a04 100%);
+      border: 2px solid #fef08a;
+      color: #fffbeb;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: bold;
+      padding: 11px 18px;
+      border-radius: 9px;
+      cursor: pointer;
+      touch-action: manipulation;
+      box-shadow: 0 4px 14px rgba(22, 163, 74, 0.4);
+      margin: 4px;
+      transition: transform 0.1s;
+    }
+    .primary-btn:active { transform: scale(0.96); }
+
+    .secondary-btn {
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      border: 1.5px solid #94a3b8;
+      color: #f1f5f9;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: bold;
+      padding: 10px 15px;
+      border-radius: 8px;
+      cursor: pointer;
+      touch-action: manipulation;
+      margin: 4px;
+    }
+    .secondary-btn:active { transform: scale(0.96); }
+
+    .stage-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      margin: 12px 0;
+    }
+
+    .stage-chip {
+      background: #13222b;
+      border: 1px solid #475569;
+      color: #e2e8f0;
+      padding: 9px 4px;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .stage-chip.boss-chip {
+      border-color: #ef4444;
+      color: #fca5a5;
+      background: #2b1319;
+    }
+    .stage-chip.super-chip {
+      border-color: #facc15;
+      color: #fef08a;
+      background: #33230d;
+    }
+
+    .powerup-box {
+      background: rgba(250, 204, 21, 0.12);
+      border: 1.5px solid #facc15;
+      border-radius: 10px;
+      padding: 11px 13px;
+      margin: 10px 0;
+      text-align: left;
+    }
+
+    .powerup-box h4 {
+      color: #fef08a;
+      font-size: 13px;
+      margin-bottom: 4px;
+    }
+
+    .powerup-box p {
+      color: #e2e8f0;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .forge-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+
+    .forge-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      text-align: left;
+      margin-bottom: 14px;
+    }
+
+    @media (min-width: 520px) {
+      .forge-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .forge-card {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1.5px solid rgba(250, 204, 21, 0.35);
+      border-radius: 9px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 7px;
+      color: #f8fafc;
+      font-family: inherit;
+      cursor: pointer;
+      touch-action: manipulation;
+      text-align: left;
+      transition: transform 0.08s, border-color 0.15s;
+    }
+    .forge-card:hover:not(:disabled) {
+      border-color: #fde047;
+      transform: translateY(-1px);
+    }
+    .forge-card:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+    .forge-card:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .forge-card-title {
+      font-size: 12px;
+      font-weight: bold;
+      color: #fef08a;
+    }
+    .forge-card-desc {
+      font-size: 11px;
+      color: #cbd5e1;
+      line-height: 1.35;
+    }
+    .forge-card-cost {
+      font-size: 11px;
+      font-weight: bold;
+      color: #4ade80;
+    }
+
+    .export-steps {
+      text-align: left;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid #475569;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin: 10px 0;
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: #cbd5e1;
+    }
+
+    #export-status {
+      font-size: 12px;
+      color: #4ade80;
+      font-weight: bold;
+      min-height: 18px;
+      margin-top: 6px;
+    }
+
+    .controls-legend {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 6px;
+      text-align: left;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(250, 204, 21, 0.25);
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      color: #e2e8f0;
+      margin-bottom: 12px;
+    }
+
+    @media (min-width: 520px) {
+      .controls-legend {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+
+    /* iPhone-sized screens: keep the HUD inside the narrow viewport. */
+    @media (max-width: 600px) {
+      #hud { gap: 4px; padding-left: max(5px, env(safe-area-inset-left)); padding-right: max(5px, env(safe-area-inset-right)); }
+      .hud-panel { padding: 5px 6px; border-width: 1px; border-radius: 7px; }
+      .stat-row { gap: 3px; margin-bottom: 3px; }
+      .stat-label { width: 29px; font-size: 8px; letter-spacing: 0; }
+      .bar-track { width: clamp(34px, 11vw, 52px); height: 8px; }
+      .powerup-badges { gap: 2px; margin-top: 3px; }
+      .badge { font-size: 7px; padding: 1px 3px; }
+      #stage-title { font-size: 9px; letter-spacing: 0; white-space: nowrap; }
+      #biome-subtitle, #enemy-counter { font-size: 8px; white-space: nowrap; }
+      .hud-center { gap: 1px; padding-left: 3px; padding-right: 3px; }
+      .crest-row { gap: 2px; }
+      .crest-row svg { width: 9px; height: 8px; }
+      .hud-actions { gap: 3px; max-width: 82px; }
+      .hud-btn { font-size: 8px; padding: 4px 5px; border-radius: 5px; }
+      #boss-hud { top: max(76px, calc(env(safe-area-inset-top) + 68px)); }
+      #action-buttons { transform: scale(.88); transform-origin: bottom right; }
+      #joystick-base { width: 104px; height: 104px; margin-left: -52px; margin-top: -52px; }
+      .modal-card { width: min(96vw, 560px); max-height: 82dvh; padding: 14px; }
+      .modal-title { font-size: 16px; }
+    }
+
+    @media (max-height: 500px) and (orientation: landscape) {
+      #action-buttons { transform: scale(.72); }
+      #joystick-zone { height: 78%; }
+      .modal-card { max-height: 90dvh; padding: 10px 14px; }
+      .modal-subtitle { margin-bottom: 8px; }
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- TOP HUD -->
+    <div id="hud">
+      <div class="hud-panel">
+        <div class="stat-row">
+          <span class="stat-label">HEART</span>
+          <div class="bar-track"><div id="hp-fill" class="bar-fill"></div></div>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">MAGIC</span>
+          <div class="bar-track"><div id="mp-fill" class="bar-fill"></div></div>
+        </div>
+        <div class="stat-row" id="nova-bar-row" style="display: none;">
+          <span class="stat-label" style="color:#fde047;">NOVA</span>
+          <div class="bar-track"><div id="nova-fill" class="bar-fill" style="width:100%;"></div></div>
+        </div>
+        <div class="powerup-badges">
+          <span id="badge-fire" class="badge">3x FIRE</span>
+          <span id="badge-whirl" class="badge">WHIRLWIND</span>
+          <span id="badge-nova" class="badge">PHOENIX</span>
+        </div>
+      </div>
+
+      <div class="hud-panel hud-center">
+        <div class="crest-row">
+          <svg width="14" height="12" viewBox="0 0 24 20" aria-hidden="true">
+            <polygon points="12,1 17,9.5 7,9.5" fill="#facc15" stroke="#854d0e" stroke-width="1.2"/>
+            <polygon points="6.5,10.5 11.5,19 1.5,19" fill="#fde047" stroke="#854d0e" stroke-width="1.2"/>
+            <polygon points="17.5,10.5 22.5,19 12.5,19" fill="#eab308" stroke="#854d0e" stroke-width="1.2"/>
+          </svg>
+          <span id="stage-title">STAGE 1 / 10</span>
+          <svg width="14" height="12" viewBox="0 0 24 20" aria-hidden="true">
+            <polygon points="12,1 17,9.5 7,9.5" fill="#facc15" stroke="#854d0e" stroke-width="1.2"/>
+            <polygon points="6.5,10.5 11.5,19 1.5,19" fill="#fde047" stroke="#854d0e" stroke-width="1.2"/>
+            <polygon points="17.5,10.5 22.5,19 12.5,19" fill="#eab308" stroke="#854d0e" stroke-width="1.2"/>
+          </svg>
+        </div>
+        <div id="biome-subtitle">Sun-Scorched Outpost</div>
+        <div id="enemy-counter">FOES: 0 • GOLD: 0</div>
+      </div>
+
+      <div class="hud-panel hud-actions">
+        <button id="btn-sound" class="hud-btn" type="button" title="Toggle Audio">SFX: ON</button>
+        <button id="btn-stages" class="hud-btn" type="button" title="Stage Select">STAGES</button>
+        <button id="btn-export" class="hud-btn accent" type="button" title="Save/Export for iOS">iOS SAVE</button>
+      </div>
+    </div>
+
+    <!-- BOSS HEALTH BAR -->
+    <div id="boss-hud">
+      <div id="boss-header">
+        <span id="boss-name">BOSS</span>
+        <span id="boss-phase-tag">PHASE 1</span>
+      </div>
+      <div id="boss-bar-track">
+        <div id="boss-bar-fill"></div>
+      </div>
+    </div>
+
+    <!-- iOS TOUCH LAYER -->
+    <div id="touch-layer">
+      <div id="joystick-zone">
+        <div id="joystick-base">
+          <div id="joystick-nub"></div>
+        </div>
+      </div>
+
+      <div id="action-buttons">
+        <button id="btn-nova" class="touch-btn" type="button">NOVA<span class="key-hint">[Q]</span></button>
+        <button id="btn-dash" class="touch-btn" type="button">DASH<span class="key-hint">[SHIFT]</span></button>
+        <button id="btn-fire" class="touch-btn" type="button">FIRE<span class="key-hint">[K/RMB]</span></button>
+        <button id="btn-sword" class="touch-btn" type="button">SLASH<span class="key-hint">[SPACE]</span></button>
+      </div>
+    </div>
+
+    <!-- TITLE / START OVERLAY -->
+    <div id="title-overlay" class="overlay-backdrop">
+      <div class="modal-card">
+        <div style="display:flex;justify-content:center;margin-bottom:6px;">
+          <svg width="36" height="30" viewBox="0 0 24 20" aria-hidden="true">
+            <polygon points="12,1 17,9.5 7,9.5" fill="#facc15" stroke="#854d0e" stroke-width="1.2"/>
+            <polygon points="6.5,10.5 11.5,19 1.5,19" fill="#fde047" stroke="#854d0e" stroke-width="1.2"/>
+            <polygon points="17.5,10.5 22.5,19 12.5,19" fill="#eab308" stroke="#854d0e" stroke-width="1.2"/>
+          </svg>
+        </div>
+        <div class="modal-title">EMBERCREST: ISOMETRIC PIXEL QUEST</div>
+        <div class="modal-subtitle">
+          10-Stage Action RPG • 4 Sacred Realms • Bosses on Stages 3, 6, 9 &amp; Stage 10 Super Boss • Relic Forge Upgrades &amp; Tri-Crest Spells!
+        </div>
+
+        <div class="controls-legend">
+          <div><strong>iOS Touch:</strong> Left thumb floating stick • Right buttons to Slash, Fireball, Dash &amp; Nova</div>
+          <div><strong>Desktop:</strong> WASD/Arrows Move • Space/Click Slash • K/E/Right-Click Fire • Shift Dash • Q Nova</div>
+        </div>
+
+        <button id="btn-start-quest" class="primary-btn" type="button">PLAY 10-STAGE QUEST</button>
+        <button id="btn-open-stage-select" class="secondary-btn" type="button">STAGE SELECT</button>
+
+        <div id="title-stage-grid" class="stage-grid hidden"></div>
+      </div>
+    </div>
+
+    <!-- RELIC FORGE & BOSS SPELL UNLOCK MODAL -->
+    <div id="forge-overlay" class="overlay-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-title" id="forge-title">TRI-CREST RELIC FORGE</div>
+        <div class="modal-subtitle" id="forge-subtitle">Stage Cleared! Temper your hero with earned gold before advancing.</div>
+
+        <div id="forge-spell-banner" class="powerup-box hidden">
+          <h4 id="forge-spell-name">SPELL UNLOCKED &amp; RESTORED</h4>
+          <p id="forge-spell-desc">New arcane power awakened.</p>
+        </div>
+
+        <div class="forge-header">
+          <span id="forge-stage-info">STAGE 1 COMPLETE</span>
+          <span id="forge-gold-display" style="color:#fde047;">GOLD: 0</span>
+        </div>
+
+        <div id="forge-grid" class="forge-grid"></div>
+
+        <button id="btn-continue-stage" class="primary-btn" type="button">ENTER NEXT STAGE</button>
+      </div>
+    </div>
+
+    <!-- STAGE SELECT MODAL (IN-GAME) -->
+    <div id="stage-select-overlay" class="overlay-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-title">SELECT STAGE (1 – 10)</div>
+        <div class="modal-subtitle">Jump to any stage across Ruins, Frost, Void, or Core realms.</div>
+        <div id="modal-stage-grid" class="stage-grid"></div>
+        <button id="btn-close-stages" class="secondary-btn" type="button">RESUME CURRENT GAME</button>
+      </div>
+    </div>
+
+    <!-- VICTORY / GAME OVER MODAL -->
+    <div id="end-overlay" class="overlay-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-title" id="end-title">VICTORY!</div>
+        <div class="modal-subtitle" id="end-desc">You have conquered all 10 stages!</div>
+        <div id="end-stats" style="font-size:13px; color:#fde68a; margin-bottom:14px;"></div>
+        <button id="btn-retry-stage" class="primary-btn" type="button">RETRY CURRENT STAGE</button>
+        <button id="btn-restart-all" class="secondary-btn" type="button">NEW RUN (STAGE 1)</button>
+      </div>
+    </div>
+
+    <!-- iOS EXPORT / SAVE MODAL -->
+    <div id="export-overlay" class="overlay-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-title">SAVE / EXPORT FOR iOS</div>
+        <div class="modal-subtitle">Play 100% offline anytime on your iPhone or iPad!</div>
+
+        <div style="margin: 10px 0;">
+          <button id="btn-share-html" class="primary-btn" type="button">SHARE / SAVE TO FILES</button>
+          <button id="btn-download-html" class="secondary-btn" type="button">DOWNLOAD .HTML</button>
+          <button id="btn-copy-html" class="secondary-btn" type="button">COPY CODE</button>
+        </div>
+        <div id="export-status"></div>
+
+        <div class="export-steps">
+          <strong>How to save &amp; play offline on iOS:</strong><br/>
+          1. Tap <strong>Share / Save to Files</strong> (or <strong>Download .HTML</strong> in Safari) and pick <em>Save to Files</em>.<br/>
+          2. If Files shows a preview instead of running the game, open the HTML in a JavaScript-enabled browser. iOS Files preview does not reliably run web games.<br/>
+          3. <em>Home Screen App:</em> Open the game from a Safari web address, then tap <strong>Share &rarr; Add to Home Screen</strong>. A Home Screen install requires the game to be hosted at a web address.
+        </div>
+
+        <button id="btn-close-export" class="secondary-btn" type="button">BACK TO GAME</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // Capture pristine initial HTML before dynamic UI/canvas mutations
+      const CLEAN_HTML_SNAPSHOT = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+
+      // ------------------------------------------------------------------------
+      // 1. iOS-SAFE PROCEDURAL RETRO SOUND SYNTHESIZER (WEB AUDIO API)
+      // ------------------------------------------------------------------------
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.enabled = true;
+          this.unlocked = false;
+        }
+
+        init() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) this.ctx = new AudioCtx();
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume().catch(() => {});
+            }
+            if (this.ctx && !this.unlocked) {
+              // Play 1-sample silent buffer to unlock iOS Safari audio output
+              const buffer = this.ctx.createBuffer(1, 1, 22050);
+              const source = this.ctx.createBufferSource();
+              source.buffer = buffer;
+              source.connect(this.ctx.destination);
+              source.start(0);
+              this.unlocked = true;
+            }
+          } catch (_) {}
+        }
+
+        toggle() {
+          this.enabled = !this.enabled;
+          if (this.enabled) this.init();
+          return this.enabled;
+        }
+
+        playTone(freq, endFreq, duration, type = 'square', vol = 0.11, delay = 0) {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx || this.ctx.state !== 'running') return;
+          try {
+            const now = this.ctx.currentTime + delay;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            if (endFreq !== freq) {
+              osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+            }
+            gain.gain.setValueAtTime(vol, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + duration);
+          } catch (_) {}
+        }
+
+        playSlash(whirlwind = false) {
+          this.playTone(whirlwind ? 520 : 380, 90, whirlwind ? 0.22 : 0.13, 'sawtooth', 0.1);
+          if (whirlwind) {
+            this.playTone(680, 140, 0.25, 'triangle', 0.08, 0.03);
+          }
+        }
+
+        playFireball(triple = false) {
+          this.playTone(640, 180, 0.18, 'square', 0.085);
+          if (triple) {
+            this.playTone(760, 220, 0.2, 'sawtooth', 0.07, 0.03);
+          }
+        }
+
+        playDash() {
+          this.playTone(220, 560, 0.14, 'triangle', 0.1);
+        }
+
+        playNova() {
+          this.playTone(180, 880, 0.35, 'sawtooth', 0.13);
+          this.playTone(320, 110, 0.55, 'square', 0.13, 0.08);
+        }
+
+        playHit(heavy = false) {
+          this.playTone(heavy ? 130 : 190, 45, heavy ? 0.18 : 0.09, 'square', heavy ? 0.14 : 0.085);
+        }
+
+        playPlayerHurt() {
+          this.playTone(160, 55, 0.24, 'sawtooth', 0.15);
+        }
+
+        playPickup() {
+          this.playTone(523.25, 659.25, 0.09, 'square', 0.085, 0);
+          this.playTone(783.99, 1046.5, 0.14, 'square', 0.085, 0.08);
+        }
+
+        playBossRoar() {
+          this.playTone(110, 38, 0.55, 'sawtooth', 0.16);
+          this.playTone(85, 32, 0.6, 'square', 0.12, 0.05);
+        }
+
+        playFanfare() {
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((n, i) => {
+            this.playTone(n, n * 1.02, 0.18, 'triangle', 0.12, i * 0.11);
+          });
+        }
+      }
+
+      const sfx = new SoundEngine();
+
+      // Unlock audio on any first iOS touch/click & restore after app switcher
+      ['touchstart', 'touchend', 'mousedown'].forEach((evt) => {
+        window.addEventListener(evt, () => sfx.init(), { passive: true });
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          sfx.init();
+          lastTime = performance.now();
+          resizeCanvas();
+        }
+      });
+
+      // Prevent iOS Safari pinch-to-zoom gestures on the game viewport
+      document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+      document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
+
+      // ------------------------------------------------------------------------
+      // 2. 10-STAGE BIOME, BOSS & EVERY-3RD-STAGE SPELL DEFINITIONS
+      // ------------------------------------------------------------------------
+      const STAGES = [
+        {
+          stage: 1,
+          name: 'Sun-Scorched Outpost',
+          biome: 'ruins',
+          gridSize: 13,
+          palette: { topA: '#3f6212', topB: '#365314', edgeL: '#1a2e05', edgeR: '#111e04', accent: '#facc15', bg: '#090e12' },
+          waves: [
+            { imps: 3, fiends: 2, wraiths: 0, golems: 0, cultists: 0 },
+            { imps: 3, fiends: 3, wraiths: 0, golems: 0, cultists: 0 }
+          ]
+        },
+        {
+          stage: 2,
+          name: 'Cinder Catacombs',
+          biome: 'ruins',
+          gridSize: 14,
+          palette: { topA: '#4d6b18', topB: '#3f5913', edgeL: '#243308', edgeR: '#172105', accent: '#fde047', bg: '#0b1014' },
+          waves: [
+            { imps: 3, fiends: 3, wraiths: 0, golems: 1, cultists: 0 },
+            { imps: 4, fiends: 3, wraiths: 0, golems: 1, cultists: 0 }
+          ]
+        },
+        {
+          stage: 3,
+          name: 'Crucible of Pyros (BOSS)',
+          biome: 'ruins',
+          gridSize: 15,
+          palette: { topA: '#5c5318', topB: '#4a4313', edgeL: '#2b2609', edgeR: '#1c1805', accent: '#facc15', bg: '#0d0d12' },
+          boss: {
+            id: 'pyros',
+            name: 'CINDER DEMON LORD PYROS',
+            maxHp: 680,
+            radius: 0.72,
+            speed: 2.15,
+            color: '#b91c1c',
+            accent: '#fde047'
+          },
+          unlockPowerUp: {
+            key: 'tripleFire',
+            title: 'TRIPLE-SPREAD FIREBALL & MANA SURGE',
+            desc: 'Your Fireball spell unlocks a 3-way blazing spread, magic is restored, and Mana regenerates 65% faster!'
+          }
+        },
+        {
+          stage: 4,
+          name: 'Frostbite Sanctum',
+          biome: 'frost',
+          gridSize: 14,
+          palette: { topA: '#1d4ed8', topB: '#1e40af', edgeL: '#172554', edgeR: '#0f172a', accent: '#fde047', bg: '#070d19' },
+          waves: [
+            { imps: 2, fiends: 2, wraiths: 3, golems: 0, cultists: 0 },
+            { imps: 2, fiends: 3, wraiths: 4, golems: 1, cultists: 0 }
+          ]
+        },
+        {
+          stage: 5,
+          name: 'Glacial Abyss',
+          biome: 'frost',
+          gridSize: 15,
+          palette: { topA: '#0369a1', topB: '#075985', edgeL: '#082f49', edgeR: '#041c2e', accent: '#fef08a', bg: '#060c16' },
+          waves: [
+            { imps: 0, fiends: 3, wraiths: 4, golems: 2, cultists: 0 },
+            { imps: 0, fiends: 4, wraiths: 4, golems: 2, cultists: 1 }
+          ]
+        },
+        {
+          stage: 6,
+          name: 'Rimeheart Throne (BOSS)',
+          biome: 'frost',
+          gridSize: 15,
+          palette: { topA: '#0284c7', topB: '#0369a1', edgeL: '#0c4a6e', edgeR: '#06283d', accent: '#facc15', bg: '#060c18' },
+          boss: {
+            id: 'cryos',
+            name: 'FROSTWING ARCHFIEND CRYOS',
+            maxHp: 980,
+            radius: 0.78,
+            speed: 2.05,
+            color: '#1d4ed8',
+            accent: '#fef08a'
+          },
+          unlockPowerUp: {
+            key: 'whirlwindShield',
+            title: 'BLAZING WHIRLWIND & AEGIS DASH',
+            desc: 'Your Sword Slash unlocks a 360° Blazing Whirlwind cleave & projectile parry, magic is restored, and Dashing grants Aegis invulnerability!'
+          }
+        },
+        {
+          stage: 7,
+          name: 'Stormspire Citadel',
+          biome: 'void',
+          gridSize: 15,
+          palette: { topA: '#581c87', topB: '#4c1d95', edgeL: '#2e1065', edgeR: '#1b093d', accent: '#facc15', bg: '#0a0714' },
+          waves: [
+            { imps: 0, fiends: 3, wraiths: 3, golems: 2, cultists: 3 },
+            { imps: 0, fiends: 4, wraiths: 3, golems: 2, cultists: 4 }
+          ]
+        },
+        {
+          stage: 8,
+          name: 'Void Bastion',
+          biome: 'void',
+          gridSize: 16,
+          palette: { topA: '#6b21a8', topB: '#581c87', edgeL: '#3b0764', edgeR: '#22043b', accent: '#fde047', bg: '#090612' },
+          waves: [
+            { imps: 0, fiends: 4, wraiths: 4, golems: 3, cultists: 4 },
+            { imps: 0, fiends: 4, wraiths: 4, golems: 3, cultists: 5 }
+          ]
+        },
+        {
+          stage: 9,
+          name: 'Astral Nexus (BOSS)',
+          biome: 'void',
+          gridSize: 16,
+          palette: { topA: '#701a75', topB: '#581c87', edgeL: '#3b0764', edgeR: '#210338', accent: '#facc15', bg: '#090512' },
+          boss: {
+            id: 'malakor',
+            name: 'SHADOW SOVEREIGN MALAKOR',
+            maxHp: 1320,
+            radius: 0.74,
+            speed: 2.55,
+            color: '#6b21a8',
+            accent: '#fde047'
+          },
+          unlockPowerUp: {
+            key: 'phoenixNova',
+            title: 'PHOENIX NOVA SPELL & SOUL SIPHON',
+            desc: 'Unlocks and restores the PHOENIX NOVA spell [Q / NOVA] that vaporizes enemy shots & scorches all nearby demons, plus Soul Siphon healing on kills!'
+          }
+        },
+        {
+          stage: 10,
+          name: 'Core of Ashen Eternity (SUPER BOSS)',
+          biome: 'core',
+          gridSize: 17,
+          palette: { topA: '#7f1d1d', topB: '#6b1818', edgeL: '#450a0a', edgeR: '#260404', accent: '#facc15', bg: '#0d0507' },
+          boss: {
+            id: 'emberlord',
+            name: 'LORD EMBERCREST, DEMON SOVEREIGN',
+            maxHp: 4300,
+            stage1Hp: 2150,
+            stage2Hp: 2150,
+            radius: 0.92,
+            speed: 2.45,
+            color: '#991b1b',
+            accent: '#facc15',
+            isSuperBoss: true
+          }
+        }
+      ];
+
+      // ------------------------------------------------------------------------
+      // 3. CANVAS, DPR SIZING & ISOMETRIC PROJECTION
+      // ------------------------------------------------------------------------
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas ? canvas.getContext('2d', { alpha: false }) : null;
+
+      let width = Math.max(320, window.innerWidth || document.documentElement.clientWidth || 800);
+      let height = Math.max(240, window.innerHeight || document.documentElement.clientHeight || 600);
+      let dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+
+      const TILE_W = 64;
+      const TILE_H = 32;
+      const TILE_DEPTH = 14;
+
+      function safeNum(val, fallback = 0) {
+        return Number.isFinite(val) ? val : fallback;
+      }
+
+      function clamp(val, min, max) {
+        if (!Number.isFinite(val)) return min;
+        return val < min ? min : (val > max ? max : val);
+      }
+
+      function resizeCanvas() {
+        if (!canvas || !ctx) return;
+        const vv = window.visualViewport;
+        const rect = canvas.getBoundingClientRect();
+        width = Math.max(1, Math.round(rect.width || (vv && vv.width) || window.innerWidth || 800));
+        height = Math.max(1, Math.round(rect.height || (vv && vv.height) || window.innerHeight || 600));
+        dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${height}px`;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+      }
+
+      const handleViewportResize = () => {
+        resizeCanvas();
+        if (typeof render === 'function') {
+          try { render(); } catch (_) {}
+        }
+      };
+
+      window.addEventListener('resize', handleViewportResize);
+      window.addEventListener('orientationchange', () => setTimeout(handleViewportResize, 120));
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', handleViewportResize);
+        window.visualViewport.addEventListener('scroll', handleViewportResize);
+      }
+
+      function gridToIso(gx, gy) {
+        const sx = safeNum(gx);
+        const sy = safeNum(gy);
+        return {
+          x: (sx - sy) * (TILE_W * 0.5),
+          y: (sx + sy) * (TILE_H * 0.5)
+        };
+      }
+
+      function isoToGrid(ix, iy) {
+        const halfW = TILE_W * 0.5;
+        const halfH = TILE_H * 0.5;
+        return {
+          x: (safeNum(ix) / halfW + safeNum(iy) / halfH) * 0.5,
+          y: (safeNum(iy) / halfH - safeNum(ix) / halfW) * 0.5
+        };
+      }
+
+      // ------------------------------------------------------------------------
+      // 4. GAME STATE & HERO / FORGE STATS
+      // ------------------------------------------------------------------------
+      const state = {
+        mode: 'TITLE',
+        stageIndex: 0,
+        waveIndex: 0,
+        gold: 30,
+        score: 0,
+        kills: 0,
+        camera: { x: 0, y: 0, shake: 0 },
+        hitStop: 0,
+        time: 0,
+        props: [],
+        enemies: [],
+        projectiles: [],
+        hazards: [],
+        particles: [],
+        floatingTexts: [],
+        pickups: [],
+        boss: null,
+        pendingSpellUnlock: null,
+        upgrades: {
+          vitalityLv: 1,
+          bladeLv: 1,
+          spellLv: 1,
+          aegisLv: 1
+        },
+        powerUps: {
+          tripleFire: false,
+          whirlwindShield: false,
+          phoenixNova: false
+        }
+      };
+
+      const player = {
+        x: 6,
+        y: 6,
+        vx: 0,
+        vy: 0,
+        facingX: 1,
+        facingY: 0,
+        hp: 120,
+        maxHp: 120,
+        mp: 100,
+        maxMp: 100,
+        novaCharge: 100,
+        speed: 4.4,
+        radius: 0.34,
+        slashTimer: 0,
+        slashCooldown: 0,
+        fireCooldown: 0,
+        dashTimer: 0,
+        dashCooldown: 0,
+        invulnTimer: 0,
+        animPhase: 0
+      };
+
+      function getSlashDamage() {
+        const base = state.powerUps.whirlwindShield ? 52 : 36;
+        return base + (state.upgrades.bladeLv - 1) * 9;
+      }
+
+      function getFireballDamage() {
+        const base = state.powerUps.tripleFire ? 35 : 40;
+        return base + (state.upgrades.spellLv - 1) * 10;
+      }
+
+      // ------------------------------------------------------------------------
+      // 5. INPUT HANDLING (DESKTOP KEYBOARD/MOUSE + iOS FLOATING THUMBSTICK)
+      // ------------------------------------------------------------------------
+      const keys = Object.create(null);
+      const joystick = {
+        active: false,
+        touchId: null,
+        originX: 0,
+        originY: 0,
+        dx: 0,
+        dy: 0
+      };
+
+      const joyZone = document.getElementById('joystick-zone');
+      const joyBase = document.getElementById('joystick-base');
+      const joyNub = document.getElementById('joystick-nub');
+      const MAX_JOY_RADIUS = 44;
+
+      function resetTouchAndInputState() {
+        joystick.active = false;
+        joystick.touchId = null;
+        joystick.dx = 0;
+        joystick.dy = 0;
+        if (joyBase) joyBase.style.display = 'none';
+        if (joyNub) joyNub.style.transform = 'translate(0px, 0px)';
+        for (const k in keys) {
+          keys[k] = false;
+        }
+      }
+
+      joyZone.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        sfx.init();
+        if (state.mode !== 'PLAYING' || joystick.active) return;
+        const touch = e.changedTouches[0];
+        joystick.active = true;
+        joystick.touchId = touch.identifier;
+        joystick.originX = touch.clientX;
+        joystick.originY = touch.clientY;
+        joystick.dx = 0;
+        joystick.dy = 0;
+
+        joyBase.style.left = `${touch.clientX}px`;
+        joyBase.style.top = `${touch.clientY}px`;
+        joyBase.style.display = 'block';
+        joyNub.style.transform = 'translate(0px, 0px)';
+      }, { passive: false });
+
+      joyZone.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        if (!joystick.active) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === joystick.touchId) {
+            const rawX = t.clientX - joystick.originX;
+            const rawY = t.clientY - joystick.originY;
+            const dist = Math.hypot(rawX, rawY);
+            const clamped = Math.min(dist, MAX_JOY_RADIUS);
+            const angle = Math.atan2(rawY, rawX);
+            const nx = dist > 6 ? (Math.cos(angle) * clamped) / MAX_JOY_RADIUS : 0;
+            const ny = dist > 6 ? (Math.sin(angle) * clamped) / MAX_JOY_RADIUS : 0;
+            joystick.dx = nx;
+            joystick.dy = ny;
+            joyNub.style.transform = `translate(${(nx * MAX_JOY_RADIUS).toFixed(1)}px, ${(ny * MAX_JOY_RADIUS).toFixed(1)}px)`;
+            break;
+          }
+        }
+      }, { passive: false });
+
+      function endJoystick(e) {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === joystick.touchId) {
+            joystick.active = false;
+            joystick.touchId = null;
+            joystick.dx = 0;
+            joystick.dy = 0;
+            joyBase.style.display = 'none';
+            break;
+          }
+        }
+      }
+      joyZone.addEventListener('touchend', endJoystick);
+      joyZone.addEventListener('touchcancel', endJoystick);
+
+      function bindActionButton(id, actionFn) {
+        const btn = document.getElementById(id);
+        let lastTouchTs = 0;
+        btn.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          lastTouchTs = performance.now();
+          sfx.init();
+          btn.classList.add('pressed');
+          setTimeout(() => btn.classList.remove('pressed'), 110);
+          actionFn();
+        }, { passive: false });
+
+        btn.addEventListener('mousedown', (e) => {
+          if (performance.now() - lastTouchTs < 400) return;
+          e.preventDefault();
+          e.stopPropagation();
+          sfx.init();
+          btn.classList.add('pressed');
+          setTimeout(() => btn.classList.remove('pressed'), 110);
+          actionFn();
+        });
+      }
+
+      bindActionButton('btn-sword', () => performSwordSlash());
+      bindActionButton('btn-fire', () => performFireball());
+      bindActionButton('btn-dash', () => performDash());
+      bindActionButton('btn-nova', () => performPhoenixNova());
+
+      window.addEventListener('keydown', (e) => {
+        const code = e.code;
+        keys[code] = true;
+
+        if (state.mode === 'FORGE_MODAL') {
+          if (code === 'Space' || code === 'Enter') {
+            e.preventDefault();
+            advanceFromForgeModal();
+          }
+          return;
+        }
+
+        if (state.mode !== 'PLAYING') return;
+        if (code === 'Space' || code === 'KeyJ') {
+          e.preventDefault();
+          performSwordSlash();
+        } else if (code === 'KeyK' || code === 'KeyE') {
+          e.preventDefault();
+          performFireball();
+        } else if (code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyL') {
+          e.preventDefault();
+          performDash();
+        } else if (code === 'KeyQ' || code === 'KeyR') {
+          e.preventDefault();
+          performPhoenixNova();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        keys[e.code] = false;
+      });
+
+      canvas.addEventListener('mousedown', (e) => {
+        if (state.mode !== 'PLAYING') return;
+        sfx.init();
+        const clickIsoX = e.clientX - width * 0.5 + state.camera.x;
+        const clickIsoY = e.clientY - height * 0.5 + state.camera.y;
+        const targetGrid = isoToGrid(clickIsoX, clickIsoY);
+        const dx = targetGrid.x - player.x;
+        const dy = targetGrid.y - player.y;
+        const len = Math.hypot(dx, dy);
+        if (len > 0.05) {
+          player.facingX = dx / len;
+          player.facingY = dy / len;
+        }
+        if (e.button === 2) {
+          performFireball();
+        } else if (e.button === 0) {
+          performSwordSlash();
+        }
+      });
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      // ------------------------------------------------------------------------
+      // 6. PLAYER COMBAT, SPELLS & EVERY-3RD-STAGE UNLOCKS
+      // ------------------------------------------------------------------------
+      function performSwordSlash() {
+        if (state.mode !== 'PLAYING' || player.slashCooldown > 0) return;
+        const isWhirlwind = state.powerUps.whirlwindShield;
+        player.slashTimer = isWhirlwind ? 0.24 : 0.18;
+        player.slashCooldown = isWhirlwind ? 0.27 : 0.31;
+        sfx.playSlash(isWhirlwind);
+
+        const reach = isWhirlwind ? 2.4 : 1.8;
+        const baseDmg = getSlashDamage();
+
+        const count = isWhirlwind ? 18 : 9;
+        for (let i = 0; i < count; i++) {
+          const ang = isWhirlwind
+            ? (Math.PI * 2 * i) / count
+            : Math.atan2(player.facingY, player.facingX) + (Math.random() - 0.5) * 1.6;
+          spawnParticle(
+            player.x + Math.cos(ang) * (reach * 0.65),
+            player.y + Math.sin(ang) * (reach * 0.65),
+            Math.cos(ang) * 2.5,
+            Math.sin(ang) * 2.5,
+            isWhirlwind ? '#38bdf8' : '#fef08a',
+            0.25,
+            4
+          );
+        }
+
+        const deflectReach = isWhirlwind ? reach + 0.45 : reach + 0.25;
+        for (let i = state.projectiles.length - 1; i >= 0; i--) {
+          const proj = state.projectiles[i];
+          if (proj.fromEnemy && Math.hypot(proj.x - player.x, proj.y - player.y) <= deflectReach) {
+            proj.fromEnemy = false;
+            proj.vx = -proj.vx * 1.35;
+            proj.vy = -proj.vy * 1.35;
+            proj.damage = Math.round(baseDmg * 1.35);
+            proj.color = '#38bdf8';
+            addFloatingText(proj.x, proj.y, 'DEFLECT!', '#7dd3fc');
+          }
+        }
+
+        state.enemies.forEach((enemy) => {
+          const dx = enemy.x - player.x;
+          const dy = enemy.y - player.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= reach + enemy.radius) {
+            if (!isWhirlwind) {
+              const dot = (dx * player.facingX + dy * player.facingY) / (dist || 1);
+              if (dot < -0.15 && dist > 0.7) return;
+            }
+            damageEnemy(enemy, baseDmg, dx, dy);
+          }
+        });
+
+        if (state.boss) {
+          const dx = state.boss.x - player.x;
+          const dy = state.boss.y - player.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= reach + state.boss.radius) {
+            damageBoss(baseDmg);
+          }
+        }
+      }
+
+      function performFireball() {
+        if (state.mode !== 'PLAYING' || player.fireCooldown > 0) return;
+        const cost = 18;
+        if (player.mp < cost) {
+          addFloatingText(player.x, player.y, 'LOW MAGIC', '#6ee7b7');
+          return;
+        }
+        player.mp -= cost;
+        player.fireCooldown = 0.27;
+        const triple = state.powerUps.tripleFire;
+        const dmg = getFireballDamage();
+        sfx.playFireball(triple);
+
+        const baseAngle = Math.atan2(player.facingY, player.facingX);
+        const angles = triple ? [baseAngle - 0.24, baseAngle, baseAngle + 0.24] : [baseAngle];
+
+        angles.forEach((ang) => {
+          state.projectiles.push({
+            x: player.x + Math.cos(ang) * 0.45,
+            y: player.y + Math.sin(ang) * 0.45,
+            vx: Math.cos(ang) * 9.5,
+            vy: Math.sin(ang) * 9.5,
+            radius: 0.24,
+            damage: dmg,
+            life: 1.35,
+            fromEnemy: false,
+            color: triple ? '#fb923c' : '#f97316',
+            core: '#fef08a'
+          });
+        });
+      }
+
+      function performDash() {
+        if (state.mode !== 'PLAYING' || player.dashCooldown > 0) return;
+        player.dashTimer = 0.22;
+        player.dashCooldown = Math.max(0.45, 0.85 - (state.upgrades.aegisLv - 1) * 0.08);
+        player.invulnTimer = state.powerUps.whirlwindShield ? 0.58 : 0.34;
+        sfx.playDash();
+
+        for (let i = 0; i < 12; i++) {
+          spawnParticle(
+            player.x,
+            player.y,
+            (Math.random() - 0.5) * 4,
+            (Math.random() - 0.5) * 4,
+            state.powerUps.whirlwindShield ? '#38bdf8' : '#fef08a',
+            0.35,
+            4
+          );
+        }
+      }
+
+      function performPhoenixNova() {
+        if (state.mode !== 'PLAYING' || !state.powerUps.phoenixNova) return;
+        if (player.novaCharge < 100) {
+          addFloatingText(player.x, player.y, `NOVA ${Math.floor(player.novaCharge)}%`, '#fde047');
+          return;
+        }
+        player.novaCharge = 0;
+        player.mp = player.maxMp;
+        player.invulnTimer = 0.85;
+        state.camera.shake = 14;
+        sfx.playNova();
+
+        addFloatingText(player.x, player.y - 0.4, 'PHOENIX NOVA!', '#fef08a');
+
+        state.hazards.push({
+          type: 'nova_ring',
+          x: player.x,
+          y: player.y,
+          radius: 0.5,
+          maxRadius: 5.6,
+          timer: 0.45,
+          maxTimer: 0.45,
+          color: '#facc15'
+        });
+
+        state.projectiles = state.projectiles.filter((p) => !p.fromEnemy);
+
+        const novaProjDmg = 55 + (state.upgrades.spellLv - 1) * 12;
+        for (let i = 0; i < 16; i++) {
+          const ang = (Math.PI * 2 * i) / 16;
+          state.projectiles.push({
+            x: player.x,
+            y: player.y,
+            vx: Math.cos(ang) * 8.5,
+            vy: Math.sin(ang) * 8.5,
+            radius: 0.28,
+            damage: novaProjDmg,
+            life: 0.9,
+            fromEnemy: false,
+            color: '#f59e0b',
+            core: '#ffffff'
+          });
+        }
+
+        state.enemies.forEach((e) => {
+          const dx = e.x - player.x;
+          const dy = e.y - player.y;
+          if (Math.hypot(dx, dy) <= 5.6) {
+            damageEnemy(e, 125 + (state.upgrades.spellLv - 1) * 20, dx, dy);
+          }
+        });
+        if (state.boss && Math.hypot(state.boss.x - player.x, state.boss.y - player.y) <= 6.2) {
+          damageBoss(170 + (state.upgrades.spellLv - 1) * 25);
+        }
+      }
+
+      // ------------------------------------------------------------------------
+      // 7. STAGE, SHRINE PILLARS & DEMON/MONSTER SPAWNING
+      // ------------------------------------------------------------------------
+      function loadStage(index, preserveRunStats = true) {
+        const safeIndex = clamp(Number.isFinite(index) ? Math.floor(index) : 0, 0, STAGES.length - 1);
+        state.stageIndex = safeIndex;
+        state.waveIndex = 0;
+        state.enemies = [];
+        state.projectiles = [];
+        state.hazards = [];
+        state.particles = [];
+        state.floatingTexts = [];
+        state.pickups = [];
+        state.boss = null;
+        state.pendingSpellUnlock = null;
+        state.hitStop = 0;
+        state.camera.shake = 0;
+        resetTouchAndInputState();
+
+        if (!preserveRunStats) {
+          state.powerUps.tripleFire = false;
+          state.powerUps.whirlwindShield = false;
+          state.powerUps.phoenixNova = false;
+          state.upgrades = { vitalityLv: 1, bladeLv: 1, spellLv: 1, aegisLv: 1 };
+          state.gold = 30;
+          state.score = 0;
+          state.kills = 0;
+          player.maxHp = 120;
+          player.maxMp = 100;
+        } else {
+          if (state.stageIndex >= 3) state.powerUps.tripleFire = true;
+          if (state.stageIndex >= 6) state.powerUps.whirlwindShield = true;
+          if (state.stageIndex >= 9) state.powerUps.phoenixNova = true;
+        }
+
+        const cfg = STAGES[state.stageIndex];
+        const center = Math.floor(cfg.gridSize / 2);
+        player.x = center;
+        player.y = cfg.gridSize - 2.5;
+        player.vx = 0;
+        player.vy = 0;
+        player.hp = player.maxHp;
+        player.mp = player.maxMp;
+        player.novaCharge = 100;
+        player.invulnTimer = 1.0;
+        player.slashTimer = 0;
+        player.dashTimer = 0;
+
+        const startIso = gridToIso(player.x, player.y);
+        state.camera.x = safeNum(startIso.x);
+        state.camera.y = safeNum(startIso.y);
+
+        state.props = [];
+        const pillarOffsets = [
+          [3, 3], [cfg.gridSize - 4, 3],
+          [3, cfg.gridSize - 4], [cfg.gridSize - 4, cfg.gridSize - 4]
+        ];
+        pillarOffsets.forEach(([px, py]) => {
+          state.props.push({ x: px + 0.5, y: py + 0.5, biome: cfg.biome, accent: cfg.palette.accent });
+        });
+
+        if (cfg.boss) {
+          spawnBoss(cfg.boss, cfg.gridSize);
+          document.getElementById('boss-hud').style.display = 'block';
+        } else {
+          document.getElementById('boss-hud').style.display = 'none';
+          spawnWave(cfg, 0);
+        }
+
+        updateHudUI();
+      }
+
+      function spawnWave(cfg, waveIdx) {
+        if (!cfg || !Array.isArray(cfg.waves)) return;
+        const wave = cfg.waves[waveIdx];
+        if (!wave) return;
+        const scale = 1 + state.stageIndex * 0.14;
+
+        const spawnGroup = (count, type) => {
+          const total = Math.max(0, Number(count) || 0);
+          for (let i = 0; i < total; i++) {
+            let gx = 2;
+            let gy = 2;
+            let tries = 0;
+            do {
+              gx = 1.5 + Math.random() * Math.max(1, cfg.gridSize - 3);
+              gy = 1.5 + Math.random() * Math.max(1, cfg.gridSize - 4);
+              tries++;
+            } while (Math.hypot(gx - player.x, gy - player.y) < 4.2 && tries < 25);
+
+            state.enemies.push(createEnemy(type, gx, gy, scale));
+          }
+        };
+
+        spawnGroup(wave.imps, 'imp');
+        spawnGroup(wave.fiends, 'fiend');
+        spawnGroup(wave.wraiths, 'wraith');
+        spawnGroup(wave.golems, 'golem');
+        spawnGroup(wave.cultists, 'cultist');
+      }
+
+      function createEnemy(type, x, y, scale) {
+        const defs = {
+          imp: { hp: 44, speed: 2.2, radius: 0.33, dmg: 12, color: '#dc2626', accent: '#fde047', gold: 12, score: 55, ranged: false },
+          fiend: { hp: 68, speed: 2.5, radius: 0.36, dmg: 16, color: '#991b1b', accent: '#facc15', gold: 18, score: 90, ranged: false },
+          wraith: { hp: 60, speed: 2.85, radius: 0.34, dmg: 15, color: '#2563eb', accent: '#fef08a', gold: 20, score: 115, ranged: true, cooldown: 2.2 },
+          golem: { hp: 138, speed: 1.4, radius: 0.48, dmg: 24, color: '#57534e', accent: '#fb923c', gold: 28, score: 165, ranged: false },
+          cultist: { hp: 78, speed: 2.15, radius: 0.36, dmg: 18, color: '#7e22ce', accent: '#facc15', gold: 24, score: 145, ranged: true, cooldown: 2.0 }
+        };
+        const d = defs[type] || defs.fiend;
+        return {
+          type,
+          x: safeNum(x, 4),
+          y: safeNum(y, 4),
+          vx: 0,
+          vy: 0,
+          hp: Math.round(d.hp * scale),
+          maxHp: Math.round(d.hp * scale),
+          speed: d.speed,
+          radius: d.radius,
+          damage: Math.round(d.dmg * (1 + state.stageIndex * 0.08)),
+          color: d.color,
+          accent: d.accent,
+          gold: d.gold,
+          score: d.score,
+          ranged: d.ranged,
+          attackTimer: 0.9 + Math.random() * 1.4,
+          telegraphTimer: 0,
+          attackAnimTimer: 0,
+          hurtTimer: 0,
+          animPhase: Math.random() * Math.PI * 2
+        };
+      }
+
+      function spawnBoss(bossCfg, gridSize) {
+        sfx.playBossRoar();
+        state.camera.shake = 12;
+        const stage1Max = bossCfg.stage1Hp || Math.round(bossCfg.maxHp * 0.5);
+        state.boss = {
+          ...bossCfg,
+          x: gridSize * 0.5,
+          y: 3.2,
+          hp: bossCfg.maxHp,
+          bossStage: 1,
+          stage1Hp: stage1Max,
+          stage2Hp: bossCfg.stage2Hp || Math.max(1, bossCfg.maxHp - stage1Max),
+          phase: 1,
+          attackTimer: 1.55,
+          telegraphTimer: 0,
+          attackAnimTimer: 0,
+          patternIndex: 0,
+          hurtTimer: 0,
+          teleportTimer: 4.5,
+          animPhase: 0
+        };
+        document.getElementById('boss-name').textContent = bossCfg.name;
+        document.getElementById('boss-phase-tag').textContent = bossCfg.isSuperBoss
+          ? 'STAGE I: ASHEN SOVEREIGN'
+          : 'DEMON BOSS';
+      }
+
+      // ------------------------------------------------------------------------
+      // 8. DAMAGE, GOLD DROPS & SINGLE CLEAN POST-BOSS FLOW
+      // ------------------------------------------------------------------------
+      function damageEnemy(enemy, amount, kx, ky) {
+        enemy.hp -= amount;
+        enemy.hurtTimer = 0.12;
+        const len = Math.hypot(kx, ky) || 1;
+        enemy.vx = (kx / len) * 4.5;
+        enemy.vy = (ky / len) * 4.5;
+
+        sfx.playHit(false);
+        state.hitStop = 0.022;
+        addFloatingText(enemy.x, enemy.y - 0.3, `-${amount}`, '#fde047');
+
+        for (let i = 0; i < 6; i++) {
+          spawnParticle(enemy.x, enemy.y, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, enemy.accent, 0.28, 3.5);
+        }
+
+        if (enemy.hp <= 0) {
+          state.kills++;
+          state.score += enemy.score;
+          state.gold += enemy.gold;
+          player.novaCharge = Math.min(100, player.novaCharge + 16);
+          addFloatingText(enemy.x, enemy.y - 0.55, `+${enemy.gold}G`, '#fde047');
+
+          if (state.powerUps.phoenixNova) {
+            player.hp = Math.min(player.maxHp, player.hp + 8);
+            addFloatingText(player.x, player.y - 0.5, '+8 SOUL HP', '#4ade80');
+          }
+
+          if (Math.random() < 0.38) {
+            state.pickups.push({
+              x: enemy.x,
+              y: enemy.y,
+              type: Math.random() < 0.55 ? 'hp' : 'mp',
+              bob: Math.random() * Math.PI * 2
+            });
+          }
+        }
+      }
+
+      function damageBoss(amount) {
+        const b = state.boss;
+        if (!b || b.defeated || b.hp <= 0) return;
+        const prevHp = b.hp;
+        b.hp = Math.max(0, b.hp - amount);
+        b.hurtTimer = 0.1;
+        sfx.playHit(true);
+        state.camera.shake = Math.max(state.camera.shake, 4);
+        player.novaCharge = Math.min(100, player.novaCharge + 5);
+        addFloatingText(b.x + (Math.random() - 0.5) * 0.6, b.y - 0.5, `-${amount}`, '#fde047');
+
+        if (b.isSuperBoss && b.hp > 0) {
+          if (b.bossStage === 1 && prevHp > b.stage2Hp && b.hp <= b.stage2Hp) {
+            b.bossStage = 2;
+            b.phase = 3;
+            b.speed = 3.05;
+            b.attackTimer = 1.05;
+            b.teleportTimer = 3.2;
+            b.invulnBurstTimer = 0.45;
+            state.projectiles = state.projectiles.filter((p) => !p.fromEnemy);
+            state.hazards = state.hazards.filter((h) => h.type === 'nova_ring');
+
+            sfx.playBossRoar();
+            state.camera.shake = 18;
+            document.getElementById('boss-phase-tag').textContent = 'STAGE II: ASCENDANT INFERNO OVERLORD';
+            addFloatingText(b.x, b.y - 0.9, 'STAGE II: ASCENDANT INFERNO!', '#facc15');
+
+            for (let i = 0; i < 34; i++) {
+              const ang = (Math.PI * 2 * i) / 34;
+              const spd = 2.5 + Math.random() * 6.5;
+              spawnParticle(
+                b.x,
+                b.y,
+                Math.cos(ang) * spd,
+                Math.sin(ang) * spd,
+                i % 2 === 0 ? '#facc15' : '#ef4444',
+                0.7,
+                4.5
+              );
+            }
+
+            const cfg = STAGES[state.stageIndex];
+            state.enemies.push(createEnemy('cultist', 3, 4, 1.9));
+            state.enemies.push(createEnemy('wraith', cfg.gridSize - 3, 4, 1.9));
+          } else if (b.bossStage === 1) {
+            const stage1Current = b.hp - b.stage2Hp;
+            if (stage1Current <= b.stage1Hp * 0.5 && b.phase < 2) {
+              b.phase = 2;
+              b.speed = 2.75;
+              sfx.playBossRoar();
+              state.camera.shake = 12;
+              document.getElementById('boss-phase-tag').textContent = 'STAGE I: CATACLYSMIC FURY';
+              addFloatingText(b.x, b.y - 0.8, 'CATACLYSMIC FURY!', '#fb923c');
+            }
+          } else if (b.bossStage === 2 && b.hp <= b.stage2Hp * 0.45 && b.phase < 4) {
+            b.phase = 4;
+            b.speed = 3.35;
+            sfx.playBossRoar();
+            state.camera.shake = 16;
+            document.getElementById('boss-phase-tag').textContent = 'STAGE II: OVERLORD APOCALYPSE';
+            addFloatingText(b.x, b.y - 0.85, 'OVERLORD APOCALYPSE!', '#fde047');
+          }
+        }
+
+        if (b.hp <= 0) {
+          b.hp = 0;
+          b.defeated = true;
+          handleBossDefeated();
+        }
+      }
+
+      function handleBossDefeated() {
+        const b = state.boss;
+        if (!b) return;
+
+        state.hitStop = 0;
+        resetTouchAndInputState();
+        const goldReward = b.isSuperBoss ? 180 : 75;
+        state.gold += goldReward;
+        state.score += b.isSuperBoss ? 2500 : 800;
+        state.kills++;
+        sfx.playFanfare();
+        state.camera.shake = 12;
+
+        for (let i = 0; i < 36; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 2 + Math.random() * 6;
+          spawnParticle(b.x, b.y, Math.cos(ang) * spd, Math.sin(ang) * spd, i % 2 === 0 ? '#facc15' : '#ef4444', 0.85, 5);
+        }
+
+        state.boss = null;
+        state.enemies = [];
+        state.projectiles = [];
+        state.hazards = [];
+        document.getElementById('boss-hud').style.display = 'none';
+
+        const cfg = STAGES[state.stageIndex];
+        if (b.isSuperBoss || state.stageIndex >= STAGES.length - 1) {
+          state.mode = 'VICTORY';
+          document.getElementById('end-title').textContent = 'REALM SAVED — VICTORY!';
+          document.getElementById('end-desc').textContent =
+            'You defeated Lord Embercrest and conquered all 10 stages of Embercrest!';
+          document.getElementById('end-stats').textContent =
+            `SCORE: ${state.score}  •  GOLD: ${state.gold}  •  SLAIN: ${state.kills}`;
+          document.getElementById('end-overlay').classList.remove('hidden');
+          return;
+        }
+
+        if (cfg.unlockPowerUp) {
+          state.powerUps[cfg.unlockPowerUp.key] = true;
+          state.pendingSpellUnlock = cfg.unlockPowerUp;
+          player.mp = player.maxMp;
+          player.novaCharge = 100;
+        } else {
+          state.pendingSpellUnlock = null;
+          player.mp = Math.min(player.maxMp, player.mp + 40);
+        }
+
+        openForgeModal(true);
+      }
+
+      function damagePlayer(amount) {
+        if (player.invulnTimer > 0 || state.mode !== 'PLAYING') return;
+        player.hp = Math.max(0, player.hp - amount);
+        player.invulnTimer = 0.75;
+        state.camera.shake = 10;
+        sfx.playPlayerHurt();
+        addFloatingText(player.x, player.y - 0.4, `-${amount}`, '#ef4444');
+
+        if (player.hp <= 0) {
+          state.mode = 'GAMEOVER';
+          document.getElementById('end-title').textContent = 'FALLEN IN BATTLE';
+          document.getElementById('end-desc').textContent =
+            `You fell on Stage ${state.stageIndex + 1} (${STAGES[state.stageIndex].name}).`;
+          document.getElementById('end-stats').textContent =
+            `SCORE: ${state.score}  •  GOLD: ${state.gold}  •  SLAIN: ${state.kills}`;
+          document.getElementById('end-overlay').classList.remove('hidden');
+        }
+      }
+
+      // ------------------------------------------------------------------------
+      // 9. BOSS AI PATTERNS
+      // ------------------------------------------------------------------------
+      function updateBoss(dt, cfg) {
+        const b = state.boss;
+        if (!b) return;
+
+        if (b.hurtTimer > 0) b.hurtTimer -= dt;
+        if (b.telegraphTimer > 0) b.telegraphTimer -= dt;
+        if (b.attackAnimTimer > 0) b.attackAnimTimer -= dt;
+        b.animPhase += dt * 7.5;
+
+        const dx = player.x - b.x;
+        const dy = player.y - b.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const desiredDist = b.id === 'malakor' ? 4.8 : 2.6;
+
+        if (dist > desiredDist) {
+          b.x += (dx / dist) * b.speed * dt;
+          b.y += (dy / dist) * b.speed * dt;
+        } else if (dist < desiredDist - 0.8) {
+          b.x -= (dx / dist) * (b.speed * 0.6) * dt;
+          b.y -= (dy / dist) * (b.speed * 0.6) * dt;
+        }
+
+        b.x = clamp(b.x, 1.4, cfg.gridSize - 1.4);
+        b.y = clamp(b.y, 1.4, cfg.gridSize - 1.4);
+
+        if (b.id === 'malakor' || (b.isSuperBoss && b.phase >= 2)) {
+          b.teleportTimer -= dt;
+          if (b.teleportTimer <= 0) {
+            b.teleportTimer = b.isSuperBoss ? 5.2 : 4.2;
+            for (let i = 0; i < 14; i++) {
+              spawnParticle(b.x, b.y, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, b.accent, 0.4, 4);
+            }
+            const angle = Math.random() * Math.PI * 2;
+            b.x = clamp(player.x + Math.cos(angle) * 4.5, 2, cfg.gridSize - 2);
+            b.y = clamp(player.y + Math.sin(angle) * 4.5, 2, cfg.gridSize - 2);
+          }
+        }
+
+        b.attackTimer -= dt;
+        if (b.attackTimer <= 0.3 && b.attackTimer > 0) {
+          b.telegraphTimer = Math.max(b.telegraphTimer, b.attackTimer);
+        }
+        if (b.attackTimer > 0) return;
+
+        b.patternIndex = (b.patternIndex + 1) % 3;
+        b.attackAnimTimer = 0.25;
+        const baseAng = Math.atan2(player.y - b.y, player.x - b.x);
+
+        if (b.id === 'pyros') {
+          b.attackTimer = 1.9;
+          if (b.patternIndex === 0) {
+            for (let i = 0; i < 8; i++) {
+              const a = (Math.PI * 2 * i) / 8 + state.time;
+              spawnEnemyBullet(b.x, b.y, Math.cos(a) * 5.2, Math.sin(a) * 5.2, 18, '#f97316');
+            }
+          } else if (b.patternIndex === 1) {
+            state.hazards.push({
+              type: 'slam',
+              x: player.x,
+              y: player.y,
+              radius: 2.1,
+              timer: 0.95,
+              maxTimer: 0.95,
+              damage: 26,
+              color: '#ef4444'
+            });
+          } else {
+            [-0.22, 0, 0.22].forEach((offset) => {
+              spawnEnemyBullet(b.x, b.y, Math.cos(baseAng + offset) * 6.4, Math.sin(baseAng + offset) * 6.4, 18, '#fb923c');
+            });
+          }
+        } else if (b.id === 'cryos') {
+          b.attackTimer = 1.75;
+          if (b.patternIndex === 0) {
+            for (let i = 0; i < 10; i++) {
+              const a = (Math.PI * 2 * i) / 10;
+              spawnEnemyBullet(b.x, b.y, Math.cos(a) * 5.6, Math.sin(a) * 5.6, 20, '#38bdf8');
+            }
+          } else if (b.patternIndex === 1) {
+            for (let i = 0; i < 3; i++) {
+              state.hazards.push({
+                type: 'slam',
+                x: clamp(player.x + (Math.random() - 0.5) * 3.4, 1.5, cfg.gridSize - 1.5),
+                y: clamp(player.y + (Math.random() - 0.5) * 3.4, 1.5, cfg.gridSize - 1.5),
+                radius: 1.65,
+                timer: 0.85,
+                maxTimer: 0.85,
+                damage: 24,
+                color: '#7dd3fc'
+              });
+            }
+          } else {
+            for (let i = -2; i <= 2; i++) {
+              const a = baseAng + i * 0.18;
+              spawnEnemyBullet(b.x, b.y, Math.cos(a) * 6.8, Math.sin(a) * 6.8, 20, '#0ea5e9');
+            }
+          }
+        } else if (b.id === 'malakor') {
+          b.attackTimer = 1.55;
+          if (b.patternIndex === 0) {
+            for (let i = 0; i < 12; i++) {
+              const a = (Math.PI * 2 * i) / 12 + b.patternIndex;
+              spawnEnemyBullet(b.x, b.y, Math.cos(a) * 6.2, Math.sin(a) * 6.2, 22, '#c084fc');
+            }
+          } else if (b.patternIndex === 1) {
+            const offsets = [[0, 0], [2.2, 0], [-2.2, 0], [0, 2.2], [0, -2.2]];
+            offsets.forEach(([ox, oy]) => {
+              state.hazards.push({
+                type: 'slam',
+                x: clamp(player.x + ox, 1.5, cfg.gridSize - 1.5),
+                y: clamp(player.y + oy, 1.5, cfg.gridSize - 1.5),
+                radius: 1.4,
+                timer: 0.8,
+                maxTimer: 0.8,
+                damage: 26,
+                color: '#e879f9'
+              });
+            });
+          } else {
+            for (let i = -1; i <= 1; i++) {
+              spawnEnemyBullet(b.x, b.y, Math.cos(baseAng + i * 0.14) * 7.8, Math.sin(baseAng + i * 0.14) * 7.8, 22, '#d946ef');
+            }
+          }
+        } else if (b.isSuperBoss) {
+          const isStage2 = b.bossStage === 2;
+          b.attackTimer = b.phase >= 4 ? 0.95 : isStage2 ? 1.15 : b.phase === 2 ? 1.35 : 1.55;
+          if (b.patternIndex === 0) {
+            const spokes = isStage2 ? (b.phase >= 4 ? 20 : 16) : 12;
+            const ringCount = isStage2 ? 2 : 1;
+            for (let r = 0; r < ringCount; r++) {
+              const spd = isStage2 ? (6.8 + r * 1.9) : 6.4;
+              const phaseShift = state.time * (isStage2 ? 1.15 : 0.7) + r * (Math.PI / spokes);
+              for (let i = 0; i < spokes; i++) {
+                const a = (Math.PI * 2 * i) / spokes + phaseShift;
+                const col = i % 3 === 0 ? '#facc15' : i % 3 === 1 ? '#ef4444' : '#38bdf8';
+                spawnEnemyBullet(b.x, b.y, Math.cos(a) * spd, Math.sin(a) * spd, isStage2 ? 27 : 24, col);
+              }
+            }
+          } else if (b.patternIndex === 1) {
+            const meteors = isStage2 ? (b.phase >= 4 ? 8 : 6) : (b.phase >= 2 ? 5 : 3);
+            for (let i = 0; i < meteors; i++) {
+              const tx = i === 0
+                ? player.x
+                : clamp(player.x + (Math.random() - 0.5) * (isStage2 ? 6.5 : 5.2), 1.6, cfg.gridSize - 1.6);
+              const ty = i === 0
+                ? player.y
+                : clamp(player.y + (Math.random() - 0.5) * (isStage2 ? 6.5 : 5.2), 1.6, cfg.gridSize - 1.6);
+              state.hazards.push({
+                type: 'slam',
+                x: tx,
+                y: ty,
+                radius: isStage2 ? 2.0 : 1.85,
+                timer: isStage2 ? 0.72 : 0.85,
+                maxTimer: isStage2 ? 0.72 : 0.85,
+                damage: isStage2 ? 32 : 28,
+                color: isStage2 ? '#facc15' : '#f59e0b'
+              });
+            }
+          } else {
+            const fanHalf = isStage2 ? 3 : 2;
+            const spreadStep = isStage2 ? 0.14 : 0.16;
+            const bulletSpd = isStage2 ? 8.6 : 7.6;
+            const colors = ['#ef4444', '#38bdf8', '#c084fc', '#facc15', '#c084fc', '#38bdf8', '#ef4444'];
+            for (let i = -fanHalf; i <= fanHalf; i++) {
+              const a = baseAng + i * spreadStep;
+              const colIdx = clamp(i + 3, 0, colors.length - 1);
+              spawnEnemyBullet(b.x, b.y, Math.cos(a) * bulletSpd, Math.sin(a) * bulletSpd, isStage2 ? 27 : 24, colors[colIdx]);
+            }
+          }
+        }
+      }
+
+      function spawnEnemyBullet(x, y, vx, vy, damage, color) {
+        state.projectiles.push({
+          x,
+          y,
+          vx,
+          vy,
+          radius: 0.23,
+          damage,
+          life: 2.6,
+          fromEnemy: true,
+          color,
+          core: '#ffffff'
+        });
+      }
+
+      // ------------------------------------------------------------------------
+      // 10. PARTICLES & FLOATING TEXT
+      // ------------------------------------------------------------------------
+      function spawnParticle(x, y, vx, vy, color, life = 0.4, size = 3) {
+        state.particles.push({
+          x: safeNum(x),
+          y: safeNum(y),
+          vx: safeNum(vx),
+          vy: safeNum(vy),
+          color,
+          life,
+          maxLife: life,
+          size
+        });
+      }
+
+      function addFloatingText(x, y, text, color = '#ffffff') {
+        state.floatingTexts.push({
+          x: safeNum(x),
+          y: safeNum(y),
+          text,
+          color,
+          life: 0.75,
+          maxLife: 0.75
+        });
+      }
+
+      // ------------------------------------------------------------------------
+      // 11. SIMULATION UPDATE LOOP
+      // ------------------------------------------------------------------------
+      function update(dt) {
+        const safeDt = clamp(dt, 0.001, 0.05);
+        state.time += safeDt;
+
+        if (state.camera.shake > 0) {
+          state.camera.shake = Math.max(0, state.camera.shake - safeDt * 32);
+        }
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const pt = state.particles[i];
+          pt.x += pt.vx * safeDt;
+          pt.y += pt.vy * safeDt;
+          pt.life -= safeDt;
+          if (pt.life <= 0) state.particles.splice(i, 1);
+        }
+
+        if (state.mode !== 'PLAYING') return;
+
+        if (state.hitStop > 0) {
+          state.hitStop = Math.max(0, state.hitStop - safeDt);
+          return;
+        }
+
+        const cfg = STAGES[state.stageIndex];
+        const maxCoord = cfg.gridSize - 0.7;
+        const minCoord = 0.7;
+
+        if (player.slashTimer > 0) player.slashTimer -= safeDt;
+        if (player.slashCooldown > 0) player.slashCooldown -= safeDt;
+        if (player.fireCooldown > 0) player.fireCooldown -= safeDt;
+        if (player.dashTimer > 0) player.dashTimer -= safeDt;
+        if (player.dashCooldown > 0) player.dashCooldown -= safeDt;
+        if (player.invulnTimer > 0) player.invulnTimer -= safeDt;
+
+        const mpRegen = (state.powerUps.tripleFire ? 20 : 12) + (state.upgrades.aegisLv - 1) * 2.5;
+        player.mp = Math.min(player.maxMp, player.mp + mpRegen * safeDt);
+        if (state.powerUps.phoenixNova) {
+          player.novaCharge = Math.min(100, player.novaCharge + (6.0 + (state.upgrades.aegisLv - 1) * 1.5) * safeDt);
+        }
+
+        let inputX = 0;
+        let inputY = 0;
+        if (keys['KeyW'] || keys['ArrowUp']) inputY -= 1;
+        if (keys['KeyS'] || keys['ArrowDown']) inputY += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) inputX -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) inputX += 1;
+
+        if (joystick.active) {
+          inputX += joystick.dx;
+          inputY += joystick.dy;
+        }
+
+        const inputLen = Math.hypot(inputX, inputY);
+        if (inputLen > 0.08) {
+          const normX = inputX / Math.max(1, inputLen);
+          const normY = inputY / Math.max(1, inputLen);
+          const gxDir = normX + normY;
+          const gyDir = normY - normX;
+          const gLen = Math.hypot(gxDir, gyDir) || 1;
+          player.facingX = gxDir / gLen;
+          player.facingY = gyDir / gLen;
+
+          const spd = player.dashTimer > 0 ? player.speed * 2.5 : player.speed;
+          player.x = clamp(player.x + player.facingX * spd * safeDt, minCoord, maxCoord);
+          player.y = clamp(player.y + player.facingY * spd * safeDt, minCoord, maxCoord);
+          player.animPhase += safeDt * 11;
+        } else if (player.dashTimer > 0) {
+          player.x = clamp(player.x + player.facingX * (player.speed * 2.5) * safeDt, minCoord, maxCoord);
+          player.y = clamp(player.y + player.facingY * (player.speed * 2.5) * safeDt, minCoord, maxCoord);
+        }
+
+        if (Math.random() < 0.32) {
+          const px = Math.random() * cfg.gridSize;
+          const py = Math.random() * cfg.gridSize;
+          const pCol = cfg.biome === 'frost' ? '#bae6fd' : cfg.biome === 'void' ? '#e9d5ff' : '#fde047';
+          spawnParticle(px, py, (Math.random() - 0.5) * 0.6, -0.8 - Math.random(), pCol, 0.9, 2.5);
+        }
+
+        for (let i = state.enemies.length - 1; i >= 0; i--) {
+          const e = state.enemies[i];
+          if (e.hp <= 0) {
+            state.enemies.splice(i, 1);
+            continue;
+          }
+          if (e.hurtTimer > 0) e.hurtTimer -= safeDt;
+          if (e.telegraphTimer > 0) e.telegraphTimer -= safeDt;
+          if (e.attackAnimTimer > 0) e.attackAnimTimer -= safeDt;
+          e.animPhase += safeDt * 9.5;
+
+          e.x = clamp(e.x + e.vx * safeDt, minCoord, maxCoord);
+          e.y = clamp(e.y + e.vy * safeDt, minCoord, maxCoord);
+          e.vx *= 0.85;
+          e.vy *= 0.85;
+
+          const dx = player.x - e.x;
+          const dy = player.y - e.y;
+          const dist = Math.hypot(dx, dy) || 1;
+
+          const stopDist = e.ranged ? 3.8 : 0.65;
+          if (dist > stopDist) {
+            e.x = clamp(e.x + (dx / dist) * e.speed * safeDt, minCoord, maxCoord);
+            e.y = clamp(e.y + (dy / dist) * e.speed * safeDt, minCoord, maxCoord);
+          }
+
+          if (!e.ranged && dist <= e.radius + player.radius + 0.12) {
+            if (player.invulnTimer <= 0) e.attackAnimTimer = 0.22;
+            damagePlayer(e.damage);
+          }
+
+          if (e.ranged) {
+            e.attackTimer -= safeDt;
+            if (e.attackTimer <= 0.28 && e.attackTimer > 0) {
+              e.telegraphTimer = Math.max(e.telegraphTimer, e.attackTimer);
+            }
+            if (e.attackTimer <= 0) {
+              e.attackTimer = e.type === 'cultist' ? 2.1 : 2.5;
+              e.attackAnimTimer = 0.22;
+              const ang = Math.atan2(dy, dx);
+              spawnEnemyBullet(e.x, e.y, Math.cos(ang) * 5.2, Math.sin(ang) * 5.2, e.damage, e.color);
+            }
+          }
+        }
+
+        if (state.boss) {
+          updateBoss(safeDt, cfg);
+        }
+
+        for (let i = state.projectiles.length - 1; i >= 0; i--) {
+          const p = state.projectiles[i];
+          p.x += p.vx * safeDt;
+          p.y += p.vy * safeDt;
+          p.life -= safeDt;
+
+          if (p.life <= 0 || p.x < 0 || p.x > cfg.gridSize || p.y < 0 || p.y > cfg.gridSize) {
+            state.projectiles.splice(i, 1);
+            continue;
+          }
+
+          if (p.fromEnemy) {
+            if (Math.hypot(p.x - player.x, p.y - player.y) <= p.radius + player.radius) {
+              damagePlayer(p.damage);
+              state.projectiles.splice(i, 1);
+            }
+          } else {
+            let hit = false;
+            for (let j = 0; j < state.enemies.length; j++) {
+              const e = state.enemies[j];
+              if (Math.hypot(p.x - e.x, p.y - e.y) <= p.radius + e.radius) {
+                damageEnemy(e, p.damage, p.vx, p.vy);
+                hit = true;
+                break;
+              }
+            }
+            if (!hit && state.boss && Math.hypot(p.x - state.boss.x, p.y - state.boss.y) <= p.radius + state.boss.radius) {
+              damageBoss(p.damage);
+              hit = true;
+            }
+            if (hit) {
+              state.projectiles.splice(i, 1);
+            }
+          }
+        }
+
+        for (let i = state.hazards.length - 1; i >= 0; i--) {
+          const h = state.hazards[i];
+          h.timer -= safeDt;
+          if (h.type === 'nova_ring') {
+            const progress = 1 - h.timer / h.maxTimer;
+            h.radius = 0.5 + progress * (h.maxRadius - 0.5);
+            if (h.timer <= 0) state.hazards.splice(i, 1);
+          } else if (h.type === 'slam') {
+            if (h.timer <= 0) {
+              sfx.playHit(true);
+              state.camera.shake = Math.max(state.camera.shake, 7);
+              for (let k = 0; k < 14; k++) {
+                const a = (Math.PI * 2 * k) / 14;
+                spawnParticle(h.x, h.y, Math.cos(a) * 3.5, Math.sin(a) * 3.5, h.color, 0.35, 4);
+              }
+              if (Math.hypot(player.x - h.x, player.y - h.y) <= h.radius) {
+                damagePlayer(h.damage);
+              }
+              state.hazards.splice(i, 1);
+            }
+          }
+        }
+
+        for (let i = state.pickups.length - 1; i >= 0; i--) {
+          const pk = state.pickups[i];
+          pk.bob += safeDt * 5;
+          if (Math.hypot(pk.x - player.x, pk.y - player.y) <= 0.85) {
+            sfx.playPickup();
+            if (pk.type === 'hp') {
+              player.hp = Math.min(player.maxHp, player.hp + 28);
+              addFloatingText(player.x, player.y - 0.4, '+28 HP', '#4ade80');
+            } else {
+              player.mp = Math.min(player.maxMp, player.mp + 40);
+              addFloatingText(player.x, player.y - 0.4, '+40 MAGIC', '#6ee7b7');
+            }
+            state.pickups.splice(i, 1);
+          }
+        }
+
+        for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+          const ft = state.floatingTexts[i];
+          ft.y -= safeDt * 1.1;
+          ft.life -= safeDt;
+          if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+        }
+
+        if (!cfg.boss && state.enemies.length === 0) {
+          const totalWaves = Array.isArray(cfg.waves) ? cfg.waves.length : 0;
+          if (state.waveIndex + 1 < totalWaves) {
+            state.waveIndex++;
+            addFloatingText(player.x, player.y - 0.6, `WAVE ${state.waveIndex + 1}!`, '#facc15');
+            spawnWave(cfg, state.waveIndex);
+          } else if (state.stageIndex + 1 < STAGES.length) {
+            sfx.playFanfare();
+            state.gold += 35;
+            state.score += 250;
+            state.pendingSpellUnlock = null;
+            openForgeModal(false);
+            return;
+          }
+        }
+
+        const targetIso = gridToIso(player.x, player.y);
+        const lerpRate = clamp(safeDt * 8, 0, 1);
+        state.camera.x = safeNum(state.camera.x + (safeNum(targetIso.x) - state.camera.x) * lerpRate);
+        state.camera.y = safeNum(state.camera.y + (safeNum(targetIso.y) - state.camera.y) * lerpRate);
+
+        updateHudUI();
+      }
+
+      // ------------------------------------------------------------------------
+      // 12. ISOMETRIC RENDERER
+      // ------------------------------------------------------------------------
+      function drawTriCrest(cx, cy, size, fillMain = '#facc15') {
+        const h = size * 0.86;
+        const half = size * 0.5;
+        ctx.save();
+        ctx.fillStyle = fillMain;
+        ctx.strokeStyle = '#854d0e';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - h);
+        ctx.lineTo(cx + half, cy);
+        ctx.lineTo(cx - half, cy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(cx - half, cy);
+        ctx.lineTo(cx, cy + h);
+        ctx.lineTo(cx - size, cy + h);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(cx + half, cy);
+        ctx.lineTo(cx + size, cy + h);
+        ctx.lineTo(cx, cy + h);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function render() {
+        if (!canvas || !ctx) return;
+        if (width <= 1 || height <= 1) resizeCanvas();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const cfg = STAGES[state.stageIndex] || STAGES[0];
+        ctx.fillStyle = cfg.palette.bg;
+        ctx.fillRect(0, 0, width, height);
+
+        const shakeX = state.camera.shake > 0 ? (Math.random() - 0.5) * state.camera.shake : 0;
+        const shakeY = state.camera.shake > 0 ? (Math.random() - 0.5) * state.camera.shake : 0;
+
+        const fallbackIso = gridToIso(player.x, player.y);
+        const camX = Number.isFinite(state.camera.x) ? state.camera.x : fallbackIso.x;
+        const camY = Number.isFinite(state.camera.y) ? state.camera.y : fallbackIso.y;
+
+        ctx.save();
+        ctx.translate(Math.floor(width * 0.5 - camX + shakeX), Math.floor(height * 0.5 - camY + shakeY));
+
+        const halfW = TILE_W * 0.5;
+        const halfH = TILE_H * 0.5;
+        for (let gx = 0; gx < cfg.gridSize; gx++) {
+          for (let gy = 0; gy < cfg.gridSize; gy++) {
+            const iso = gridToIso(gx, gy);
+            const isAlt = (gx + gy) % 2 === 0;
+            const isBorder = gx === 0 || gy === 0 || gx === cfg.gridSize - 1 || gy === cfg.gridSize - 1;
+
+            ctx.beginPath();
+            ctx.moveTo(iso.x, iso.y);
+            ctx.lineTo(iso.x + halfW, iso.y + halfH);
+            ctx.lineTo(iso.x, iso.y + TILE_H);
+            ctx.lineTo(iso.x - halfW, iso.y + halfH);
+            ctx.closePath();
+
+            ctx.fillStyle = isBorder ? cfg.palette.edgeL : isAlt ? cfg.palette.topA : cfg.palette.topB;
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(254, 240, 138, 0.08)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            if ((gx * 7 + gy * 13) % 11 === 0 && !isBorder) {
+              ctx.fillStyle = cfg.palette.accent;
+              ctx.globalAlpha = 0.24;
+              ctx.fillRect(iso.x - 3, iso.y + halfH - 2, 6, 4);
+              ctx.globalAlpha = 1;
+            }
+
+            if (gy === cfg.gridSize - 1) {
+              ctx.beginPath();
+              ctx.moveTo(iso.x - halfW, iso.y + halfH);
+              ctx.lineTo(iso.x, iso.y + TILE_H);
+              ctx.lineTo(iso.x, iso.y + TILE_H + TILE_DEPTH);
+              ctx.lineTo(iso.x - halfW, iso.y + halfH + TILE_DEPTH);
+              ctx.closePath();
+              ctx.fillStyle = cfg.palette.edgeL;
+              ctx.fill();
+            }
+            if (gx === cfg.gridSize - 1) {
+              ctx.beginPath();
+              ctx.moveTo(iso.x, iso.y + TILE_H);
+              ctx.lineTo(iso.x + halfW, iso.y + halfH);
+              ctx.lineTo(iso.x + halfW, iso.y + halfH + TILE_DEPTH);
+              ctx.lineTo(iso.x, iso.y + TILE_H + TILE_DEPTH);
+              ctx.closePath();
+              ctx.fillStyle = cfg.palette.edgeR;
+              ctx.fill();
+            }
+          }
+        }
+
+        state.hazards.forEach((h) => {
+          const iso = gridToIso(h.x, h.y);
+          const rx = h.radius * halfW;
+          const ry = h.radius * halfH;
+          ctx.save();
+          ctx.beginPath();
+          ctx.ellipse(iso.x, iso.y + halfH, rx, ry, 0, 0, Math.PI * 2);
+          if (h.type === 'nova_ring') {
+            ctx.strokeStyle = h.color;
+            ctx.lineWidth = 4;
+            ctx.globalAlpha = Math.max(0, h.timer / h.maxTimer);
+            ctx.stroke();
+          } else {
+            const fillRatio = 1 - h.timer / h.maxTimer;
+            ctx.fillStyle = h.color;
+            ctx.globalAlpha = 0.18 + fillRatio * 0.35;
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.globalAlpha = 0.85;
+            ctx.strokeStyle = h.color;
+            ctx.stroke();
+          }
+          ctx.restore();
+        });
+
+        const renderables = [];
+        state.props.forEach((pr) => {
+          renderables.push({ depth: pr.x + pr.y, draw: () => drawShrineProp(pr) });
+        });
+        state.pickups.forEach((pk) => {
+          renderables.push({ depth: pk.x + pk.y, draw: () => drawPickup(pk) });
+        });
+        state.enemies.forEach((e) => {
+          renderables.push({ depth: e.x + e.y, draw: () => drawDemonEnemy(e) });
+        });
+        if (state.boss) {
+          renderables.push({ depth: state.boss.x + state.boss.y, draw: () => drawDemonBoss(state.boss) });
+        }
+        renderables.push({ depth: player.x + player.y, draw: () => drawHeroPlayer() });
+
+        renderables.sort((a, b) => a.depth - b.depth);
+        renderables.forEach((r) => r.draw());
+
+        state.projectiles.forEach((p) => {
+          const iso = gridToIso(p.x, p.y);
+          const py = iso.y + halfH - 12;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(iso.x, py, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = p.core;
+          ctx.beginPath();
+          ctx.arc(iso.x, py, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        state.particles.forEach((pt) => {
+          const iso = gridToIso(pt.x, pt.y);
+          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.fillStyle = pt.color;
+          ctx.fillRect(Math.floor(iso.x - pt.size * 0.5), Math.floor(iso.y + halfH - 12 - pt.size * 0.5), pt.size, pt.size);
+          ctx.globalAlpha = 1;
+        });
+
+        ctx.font = 'bold 12px "Courier New", monospace';
+        ctx.textAlign = 'center';
+        state.floatingTexts.forEach((ft) => {
+          const iso = gridToIso(ft.x, ft.y);
+          ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+          ctx.fillStyle = '#000';
+          ctx.fillText(ft.text, iso.x + 1, iso.y - 19);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, iso.x, iso.y - 20);
+          ctx.globalAlpha = 1;
+        });
+
+        ctx.restore();
+      }
+
+      // ------------------------------------------------------------------------
+      // 13. SHRINE PILLARS, HERO & MULTI-PART DEMON/MONSTER SPRITES
+      // ------------------------------------------------------------------------
+      function drawShadow(isoX, isoY, rx, ry) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(isoX, isoY + TILE_H * 0.5, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function drawShrineProp(pr) {
+        const iso = gridToIso(pr.x, pr.y);
+        const cx = Math.floor(iso.x);
+        const cy = Math.floor(iso.y + TILE_H * 0.5);
+        drawShadow(cx, iso.y, 14, 7);
+
+        const bodyCol = pr.biome === 'frost' ? '#1e3a8a' : pr.biome === 'void' ? '#3b0764' : '#4b5563';
+        const capCol = pr.biome === 'frost' ? '#60a5fa' : pr.biome === 'void' ? '#a855f7' : '#9ca3af';
+        ctx.fillStyle = bodyCol;
+        ctx.fillRect(cx - 8, cy - 26, 16, 26);
+        ctx.strokeStyle = '#111827';
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(cx - 8, cy - 26, 16, 26);
+
+        ctx.fillStyle = capCol;
+        ctx.fillRect(cx - 10, cy - 29, 20, 4);
+        drawTriCrest(cx, cy - 35, 5, '#facc15');
+      }
+
+      function drawPickup(pk) {
+        const iso = gridToIso(pk.x, pk.y);
+        const cx = Math.floor(iso.x);
+        const bobY = Math.sin(pk.bob) * 3;
+        const cy = Math.floor(iso.y + TILE_H * 0.5 - 10 + bobY);
+        drawShadow(cx, iso.y, 8, 4);
+
+        ctx.fillStyle = pk.type === 'hp' ? '#22c55e' : '#10b981';
+        ctx.fillRect(cx - 5, cy - 5, 10, 10);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(cx - 2, cy - 2, 4, 4);
+      }
+
+      function drawHeroPlayer() {
+        const iso = gridToIso(player.x, player.y);
+        const cx = Math.floor(iso.x);
+        const cy = Math.floor(iso.y + TILE_H * 0.5);
+        const bob = Math.abs(Math.sin(player.animPhase)) * 2.5;
+        const stride = Math.sin(player.animPhase) * 4;
+        const dirSign = (player.facingX - player.facingY) >= 0 ? 1 : -1;
+
+        drawShadow(cx, iso.y, 13, 6.5);
+
+        if (player.invulnTimer > 0 && state.powerUps.whirlwindShield) {
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy - 13, 19, 15, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        const blink = player.invulnTimer > 0 && Math.floor(state.time * 20) % 2 === 0;
+
+        ctx.strokeStyle = '#5c3419';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(cx - 4, cy - 8);
+        ctx.lineTo(cx - 4 - stride * 0.5, cy);
+        ctx.moveTo(cx + 4, cy - 8);
+        ctx.lineTo(cx + 4 + stride * 0.5, cy);
+        ctx.stroke();
+
+        ctx.fillStyle = blink ? '#ffffff' : '#16a34a';
+        ctx.fillRect(cx - 7, cy - 21 - bob, 14, 14);
+        ctx.strokeStyle = '#052e16';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(cx - 7, cy - 21 - bob, 14, 14);
+
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(cx - 7, cy - 12 - bob, 14, 2.5);
+
+        ctx.fillStyle = blink ? '#ffffff' : '#fde68a';
+        ctx.beginPath();
+        ctx.arc(cx, cy - 26 - bob, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#451a03';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        ctx.fillStyle = blink ? '#ffffff' : '#15803d';
+        ctx.beginPath();
+        ctx.moveTo(cx - 7, cy - 29 - bob);
+        ctx.lineTo(cx + 7, cy - 29 - bob);
+        ctx.lineTo(cx - dirSign * 14, cy - 23 - bob);
+        ctx.lineTo(cx - dirSign * 6, cy - 35 - bob);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#052e16';
+        ctx.stroke();
+
+        const shieldX = cx - dirSign * 9;
+        const shieldY = cy - 14 - bob;
+        ctx.fillStyle = '#2563eb';
+        ctx.beginPath();
+        ctx.moveTo(shieldX - 4.5, shieldY - 5.5);
+        ctx.lineTo(shieldX + 4.5, shieldY - 5.5);
+        ctx.lineTo(shieldX, shieldY + 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        const fIso = gridToIso(player.facingX, player.facingY);
+        const fAng = Math.atan2(fIso.y, fIso.x);
+
+        if (player.slashTimer > 0) {
+          ctx.save();
+          ctx.translate(cx, cy - 14);
+          ctx.strokeStyle = state.powerUps.whirlwindShield ? '#38bdf8' : '#fef08a';
+          ctx.lineWidth = state.powerUps.whirlwindShield ? 6 : 4;
+          ctx.beginPath();
+          if (state.powerUps.whirlwindShield) {
+            ctx.arc(0, 0, 34, 0, Math.PI * 2);
+          } else {
+            ctx.arc(0, 0, 26, fAng - 1.1, fAng + 1.1);
+          }
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          const sx = cx + Math.cos(fAng) * 11;
+          const sy = cy - 14 + Math.sin(fAng) * 8;
+          ctx.strokeStyle = state.powerUps.whirlwindShield ? '#7dd3fc' : '#f8fafc';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - 14);
+          ctx.lineTo(sx, sy);
+          ctx.stroke();
+        }
+      }
+
+      function drawDemonEnemy(e) {
+        const iso = gridToIso(e.x, e.y);
+        const scale = e.type === 'golem' ? 1.16 : (e.type === 'imp' ? 0.92 : 1.02);
+        const anim = safeNum(e.animPhase, 0);
+        const stride = Math.sin(anim) * 4.5 * scale;
+        const bob = Math.abs(Math.cos(anim)) * (e.type === 'wraith' ? 4.5 : 2.2) * scale;
+        const dirSign = (player.x - e.x - (player.y - e.y)) >= 0 ? 1 : -1;
+        const lungeX = e.attackAnimTimer > 0 ? dirSign * 5 * scale : 0;
+
+        const cx = Math.floor(iso.x + lungeX);
+        const cy = Math.floor(iso.y + TILE_H * 0.5 - bob);
+        const outline = '#120814';
+        const hurt = e.hurtTimer > 0;
+
+        drawShadow(Math.floor(iso.x), iso.y, e.radius * 32, e.radius * 16);
+
+        if (e.telegraphTimer > 0) {
+          ctx.save();
+          ctx.strokeStyle = '#fb923c';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(Math.floor(iso.x), Math.floor(iso.y + TILE_H * 0.5), 18 * scale, 9 * scale, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (e.type === 'wraith' || e.type === 'cultist') {
+          const flap = Math.sin(anim * 1.3) * 5 * scale;
+          ctx.fillStyle = hurt ? '#ffffff' : (e.type === 'cultist' ? '#581c87' : '#1e3a8a');
+          ctx.strokeStyle = outline;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(cx - 6 * scale, cy - 17 * scale);
+          ctx.lineTo(cx - 21 * scale, cy - 26 * scale + flap);
+          ctx.lineTo(cx - 17 * scale, cy - 13 * scale + flap * 0.5);
+          ctx.lineTo(cx - 6 * scale, cy - 10 * scale);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(cx + 6 * scale, cy - 17 * scale);
+          ctx.lineTo(cx + 21 * scale, cy - 26 * scale - flap);
+          ctx.lineTo(cx + 17 * scale, cy - 13 * scale - flap * 0.5);
+          ctx.lineTo(cx + 6 * scale, cy - 10 * scale);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          const wag = Math.cos(anim) * 4 * scale;
+          ctx.strokeStyle = hurt ? '#ffffff' : e.color;
+          ctx.lineWidth = Math.max(2.5, 3 * scale);
+          ctx.beginPath();
+          ctx.moveTo(cx - dirSign * 6 * scale, cy - 7 * scale);
+          ctx.quadraticCurveTo(cx - dirSign * 14 * scale, cy - 4 * scale + wag, cx - dirSign * 18 * scale, cy - 10 * scale + wag);
+          ctx.stroke();
+        }
+
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = Math.max(3.5, 4.5 * scale);
+        ctx.beginPath();
+        ctx.moveTo(cx - 4.5 * scale, cy - 7 * scale);
+        ctx.lineTo(cx - 4.5 * scale - stride * 0.5, cy + 1);
+        ctx.moveTo(cx + 4.5 * scale, cy - 7 * scale);
+        ctx.lineTo(cx + 4.5 * scale + stride * 0.5, cy + 1);
+        ctx.stroke();
+
+        const tw = (e.type === 'golem' ? 20 : 15) * scale;
+        const th = 13 * scale;
+        ctx.fillStyle = hurt ? '#ffffff' : e.color;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(cx - tw * 0.5, cy - 7 * scale - th, tw, th);
+        ctx.strokeRect(cx - tw * 0.5, cy - 7 * scale - th, tw, th);
+
+        ctx.fillStyle = e.accent;
+        ctx.fillRect(cx - 2 * scale, cy - 16 * scale, 4 * scale, 5 * scale);
+
+        const clawSwing = e.attackAnimTimer > 0 ? 5 * scale : Math.sin(anim) * 2.5 * scale;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 3.5 * scale;
+        ctx.beginPath();
+        ctx.moveTo(cx - tw * 0.5, cy - 16 * scale);
+        ctx.lineTo(cx - tw * 0.5 - 6 * scale, cy - 10 * scale + clawSwing);
+        ctx.moveTo(cx + tw * 0.5, cy - 16 * scale);
+        ctx.lineTo(cx + tw * 0.5 + 6 * scale, cy - 10 * scale - clawSwing);
+        ctx.stroke();
+
+        const hy = cy - 7 * scale - th - 5 * scale;
+        ctx.fillStyle = hurt ? '#ffffff' : '#fef08a';
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(cx - 4 * scale, hy - 3 * scale);
+        ctx.lineTo(cx - 10 * scale, hy - 14 * scale);
+        ctx.lineTo(cx - 1 * scale, hy - 4 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(cx + 4 * scale, hy - 3 * scale);
+        ctx.lineTo(cx + 10 * scale, hy - 14 * scale);
+        ctx.lineTo(cx + 1 * scale, hy - 4 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = hurt ? '#ffffff' : e.color;
+        ctx.fillRect(cx - 6.5 * scale, hy - 4.5 * scale, 13 * scale, 9 * scale);
+        ctx.strokeRect(cx - 6.5 * scale, hy - 4.5 * scale, 13 * scale, 9 * scale);
+
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(cx - 4 * scale, hy - 1.5 * scale, 2.5 * scale, 2 * scale);
+        ctx.fillRect(cx + 1.5 * scale, hy - 1.5 * scale, 2.5 * scale, 2 * scale);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(cx - 2.5 * scale, hy + 2 * scale, 1.5 * scale, 2 * scale);
+        ctx.fillRect(cx + 1 * scale, hy + 2 * scale, 1.5 * scale, 2 * scale);
+
+        if (e.hp < e.maxHp) {
+          const bw = 22;
+          ctx.fillStyle = '#1e1b24';
+          ctx.fillRect(cx - bw * 0.5, hy - 20 * scale, bw, 4);
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(cx - bw * 0.5, hy - 20 * scale, bw * Math.max(0, e.hp / e.maxHp), 4);
+        }
+      }
+
+      function drawDemonBoss(b) {
+        const iso = gridToIso(b.x, b.y);
+        const scale = b.isSuperBoss ? (b.bossStage === 2 ? 1.56 : 1.45) : 1.18;
+        const anim = safeNum(b.animPhase, 0);
+        const hover = Math.sin(anim * 0.6) * 3;
+        const flap = Math.sin(anim * (b.bossStage === 2 ? 1.45 : 1)) * 7 * scale;
+        const hurt = b.hurtTimer > 0;
+        const isStage2 = Boolean(b.isSuperBoss && b.bossStage === 2);
+        const cx = Math.floor(iso.x);
+        const cy = Math.floor(iso.y + TILE_H * 0.5);
+
+        drawShadow(cx, iso.y, 26 * scale, 13 * scale);
+
+        ctx.strokeStyle = isStage2 ? '#fef08a' : b.accent;
+        ctx.lineWidth = isStage2 ? 2.6 : 2;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 24 * scale, 12 * scale, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = hurt ? '#ffffff' : (isStage2 ? '#991b1b' : (b.isSuperBoss ? '#7f1d1d' : '#311042'));
+        ctx.strokeStyle = isStage2 ? '#facc15' : '#120814';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(cx - 10 * scale, cy - 28 * scale + hover);
+        ctx.lineTo(cx - 34 * scale, cy - 44 * scale + hover + flap);
+        ctx.lineTo(cx - 28 * scale, cy - 20 * scale + hover + flap * 0.5);
+        ctx.lineTo(cx - 10 * scale, cy - 14 * scale + hover);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(cx + 10 * scale, cy - 28 * scale + hover);
+        ctx.lineTo(cx + 34 * scale, cy - 44 * scale + hover - flap);
+        ctx.lineTo(cx + 28 * scale, cy - 20 * scale + hover - flap * 0.5);
+        ctx.lineTo(cx + 10 * scale, cy - 14 * scale + hover);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = hurt ? '#ffffff' : (isStage2 ? '#dc2626' : b.color);
+        ctx.fillRect(Math.floor(cx - 16 * scale), Math.floor(cy - 36 * scale + hover), Math.floor(32 * scale), Math.floor(32 * scale));
+        ctx.strokeRect(Math.floor(cx - 16 * scale), Math.floor(cy - 36 * scale + hover), Math.floor(32 * scale), Math.floor(32 * scale));
+
+        ctx.fillStyle = isStage2 ? '#fef08a' : b.accent;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 28 * scale + hover);
+        ctx.lineTo(cx + 6 * scale, cy - 20 * scale + hover);
+        ctx.lineTo(cx, cy - 12 * scale + hover);
+        ctx.lineTo(cx - 6 * scale, cy - 20 * scale + hover);
+        ctx.closePath();
+        ctx.fill();
+
+        const hy = cy - 44 * scale + hover;
+        ctx.fillStyle = hurt ? '#ffffff' : '#facc15';
+        ctx.fillRect(Math.floor(cx - 12 * scale), Math.floor(hy), Math.floor(24 * scale), Math.floor(10 * scale));
+        ctx.beginPath();
+        ctx.moveTo(cx - 10 * scale, hy);
+        ctx.quadraticCurveTo(cx - 20 * scale, hy - 14 * scale, cx - 14 * scale, hy - 20 * scale);
+        ctx.lineTo(cx - 6 * scale, hy);
+        ctx.moveTo(cx + 10 * scale, hy);
+        ctx.quadraticCurveTo(cx + 20 * scale, hy - 14 * scale, cx + 14 * scale, hy - 20 * scale);
+        ctx.lineTo(cx + 6 * scale, hy);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = isStage2 ? '#fef08a' : '#ffffff';
+        ctx.fillRect(cx - 8, Math.floor(hy + 2), 5, 4);
+        ctx.fillRect(cx + 3, Math.floor(hy + 2), 5, 4);
+        ctx.fillRect(cx - 5, Math.floor(hy + 7), 3, 3);
+        ctx.fillRect(cx + 2, Math.floor(hy + 7), 3, 3);
+      }
+
+      // ------------------------------------------------------------------------
+      // 14. RELIC FORGE UPGRADE MENU, HUD & STAGE SELECT
+      // ------------------------------------------------------------------------
+      function updateHudUI() {
+        const cfg = STAGES[state.stageIndex] || STAGES[0];
+        document.getElementById('hp-fill').style.width = `${clamp((player.hp / player.maxHp) * 100, 0, 100)}%`;
+        document.getElementById('mp-fill').style.width = `${clamp((player.mp / player.maxMp) * 100, 0, 100)}%`;
+        document.getElementById('nova-fill').style.width = `${clamp(player.novaCharge, 0, 100)}%`;
+
+        document.getElementById('stage-title').textContent = `STAGE ${cfg.stage} / 10`;
+        document.getElementById('biome-subtitle').textContent = cfg.name;
+
+        if (cfg.boss && state.boss) {
+          document.getElementById('enemy-counter').textContent = `BOSS • GOLD: ${state.gold} • SCORE: ${state.score}`;
+          let bossBarPct = clamp((state.boss.hp / state.boss.maxHp) * 100, 0, 100);
+          if (state.boss.isSuperBoss) {
+            if (state.boss.bossStage === 2) {
+              bossBarPct = clamp((state.boss.hp / state.boss.stage2Hp) * 100, 0, 100);
+            } else {
+              const s1Rem = Math.max(0, state.boss.hp - state.boss.stage2Hp);
+              bossBarPct = clamp((s1Rem / state.boss.stage1Hp) * 100, 0, 100);
+            }
+          }
+          document.getElementById('boss-bar-fill').style.width = `${bossBarPct}%`;
+        } else if (Array.isArray(cfg.waves) && cfg.waves.length > 0) {
+          document.getElementById('enemy-counter').textContent =
+            `W${state.waveIndex + 1}/${cfg.waves.length} • FOES:${state.enemies.length} • GOLD:${state.gold}`;
+        } else {
+          document.getElementById('enemy-counter').textContent = `GOLD: ${state.gold} • SCORE: ${state.score}`;
+        }
+
+        document.getElementById('badge-fire').className =
+          state.powerUps.tripleFire ? 'badge unlocked-fire' : 'badge';
+        document.getElementById('badge-whirl').className =
+          state.powerUps.whirlwindShield ? 'badge unlocked-whirl' : 'badge';
+        document.getElementById('badge-nova').className =
+          state.powerUps.phoenixNova ? 'badge unlocked-nova' : 'badge';
+
+        document.getElementById('nova-bar-row').style.display =
+          state.powerUps.phoenixNova ? 'flex' : 'none';
+        document.getElementById('btn-nova').style.display =
+          state.powerUps.phoenixNova ? 'flex' : 'none';
+      }
+
+      function getForgeUpgrades() {
+        return [
+          {
+            key: 'vitalityLv',
+            title: `Heart & Vitality (Lv.${state.upgrades.vitalityLv})`,
+            desc: '+25 Max Heart HP & Full Heal',
+            cost: 25 + (state.upgrades.vitalityLv - 1) * 15,
+            apply: () => {
+              state.upgrades.vitalityLv += 1;
+              player.maxHp += 25;
+              player.hp = player.maxHp;
+            }
+          },
+          {
+            key: 'bladeLv',
+            title: `Master Blade & Whirlwind (Lv.${state.upgrades.bladeLv})`,
+            desc: '+9 Sword & Whirlwind Slash Damage',
+            cost: 25 + (state.upgrades.bladeLv - 1) * 15,
+            apply: () => {
+              state.upgrades.bladeLv += 1;
+            }
+          },
+          {
+            key: 'spellLv',
+            title: `Spell & Nova Power (Lv.${state.upgrades.spellLv})`,
+            desc: '+10 Fireball & Nova Damage + Restore Magic',
+            cost: 30 + (state.upgrades.spellLv - 1) * 15,
+            apply: () => {
+              state.upgrades.spellLv += 1;
+              player.mp = player.maxMp;
+            }
+          },
+          {
+            key: 'aegisLv',
+            title: `Mana, Nova & Aegis (Lv.${state.upgrades.aegisLv})`,
+            desc: '+20 Max Magic, Faster Dash & +25% Nova Charge',
+            cost: 25 + (state.upgrades.aegisLv - 1) * 15,
+            apply: () => {
+              state.upgrades.aegisLv += 1;
+              player.maxMp += 20;
+              player.mp = player.maxMp;
+              player.novaCharge = Math.min(100, player.novaCharge + 25);
+            }
+          }
+        ];
+      }
+
+      function renderForgeModal() {
+        const cfg = STAGES[state.stageIndex] || STAGES[0];
+        document.getElementById('forge-stage-info').textContent = `STAGE ${cfg.stage} / 10 CLEARED`;
+        document.getElementById('forge-gold-display').textContent = `GOLD: ${state.gold}`;
+
+        const spellBanner = document.getElementById('forge-spell-banner');
+        if (state.pendingSpellUnlock) {
+          spellBanner.classList.remove('hidden');
+          document.getElementById('forge-spell-name').textContent = `NEW SPELL UNLOCKED: ${state.pendingSpellUnlock.title}`;
+          document.getElementById('forge-spell-desc').textContent = state.pendingSpellUnlock.desc;
+        } else {
+          spellBanner.classList.add('hidden');
+        }
+
+        const grid = document.getElementById('forge-grid');
+        grid.innerHTML = '';
+        getForgeUpgrades().forEach((up) => {
+          const canAfford = state.gold >= up.cost;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'forge-card';
+          btn.disabled = !canAfford;
+          btn.innerHTML = `
+            <div class="forge-card-title">${up.title}</div>
+            <div class="forge-card-desc">${up.desc}</div>
+            <div class="forge-card-cost">COST: ${up.cost} GOLD</div>
+          `;
+          btn.addEventListener('click', () => {
+            if (state.gold < up.cost) return;
+            state.gold -= up.cost;
+            up.apply();
+            sfx.playPickup();
+            updateHudUI();
+            renderForgeModal();
+          });
+          grid.appendChild(btn);
+        });
+      }
+
+      function openForgeModal(fromBoss) {
+        state.mode = 'FORGE_MODAL';
+        document.getElementById('forge-title').textContent = fromBoss
+          ? 'BOSS VANQUISHED • TRI-CREST RELIC FORGE'
+          : 'STAGE CLEARED • TRI-CREST RELIC FORGE';
+        document.getElementById('forge-subtitle').textContent = fromBoss
+          ? 'Spend your earned gold to temper your hero, then step into the next stage.'
+          : 'Spend your earned gold on upgrades before advancing to the next stage.';
+        renderForgeModal();
+        const overlay = document.getElementById('forge-overlay');
+        overlay.classList.remove('hidden');
+      }
+
+      let advancingForge = false;
+      function advanceFromForgeModal() {
+        if (state.mode !== 'FORGE_MODAL' || advancingForge) return;
+        advancingForge = true;
+        sfx.init();
+        document.getElementById('forge-overlay').classList.add('hidden');
+        state.pendingSpellUnlock = null;
+        const nextIdx = clamp(state.stageIndex + 1, 0, STAGES.length - 1);
+        loadStage(nextIdx, true);
+        state.mode = 'PLAYING';
+        setTimeout(() => { advancingForge = false; }, 250);
+      }
+
+      document.getElementById('btn-continue-stage').addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        advanceFromForgeModal();
+      });
+
+      function buildStageSelectGrids() {
+        const containers = [
+          document.getElementById('title-stage-grid'),
+          document.getElementById('modal-stage-grid')
+        ];
+        containers.forEach((container) => {
+          container.innerHTML = '';
+          STAGES.forEach((s, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'stage-chip';
+            if (s.boss && s.boss.isSuperBoss) btn.classList.add('super-chip');
+            else if (s.boss) btn.classList.add('boss-chip');
+            btn.textContent = s.stage === 10 ? '10★' : s.boss ? `${s.stage}☠` : `${s.stage}`;
+            btn.title = s.name;
+            btn.addEventListener('click', () => {
+              sfx.init();
+              document.getElementById('title-overlay').classList.add('hidden');
+              document.getElementById('stage-select-overlay').classList.add('hidden');
+              document.getElementById('end-overlay').classList.add('hidden');
+              document.getElementById('forge-overlay').classList.add('hidden');
+              loadStage(idx, true);
+              state.mode = 'PLAYING';
+            });
+            container.appendChild(btn);
+          });
+        });
+      }
+      buildStageSelectGrids();
+
+      document.getElementById('btn-start-quest').addEventListener('click', () => {
+        sfx.init();
+        document.getElementById('title-overlay').classList.add('hidden');
+        loadStage(0, false);
+        state.mode = 'PLAYING';
+      });
+
+      document.getElementById('btn-open-stage-select').addEventListener('click', () => {
+        document.getElementById('title-stage-grid').classList.toggle('hidden');
+      });
+
+      document.getElementById('btn-stages').addEventListener('click', () => {
+        if (state.mode === 'TITLE') return;
+        state.mode = 'STAGE_SELECT';
+        document.getElementById('stage-select-overlay').classList.remove('hidden');
+      });
+
+      document.getElementById('btn-close-stages').addEventListener('click', () => {
+        document.getElementById('stage-select-overlay').classList.add('hidden');
+        state.mode = 'PLAYING';
+      });
+
+      document.getElementById('btn-retry-stage').addEventListener('click', () => {
+        document.getElementById('end-overlay').classList.add('hidden');
+        loadStage(state.stageIndex, true);
+        state.mode = 'PLAYING';
+      });
+
+      document.getElementById('btn-restart-all').addEventListener('click', () => {
+        document.getElementById('end-overlay').classList.add('hidden');
+        loadStage(0, false);
+        state.mode = 'PLAYING';
+      });
+
+      document.getElementById('btn-sound').addEventListener('click', (e) => {
+        const on = sfx.toggle();
+        e.target.textContent = on ? 'SFX: ON' : 'SFX: OFF';
+      });
+
+      // ------------------------------------------------------------------------
+      // 15. iOS EXPORT / SHARE / SAVE STANDALONE HTML MODAL
+      // ------------------------------------------------------------------------
+      let previousModeBeforeExport = 'TITLE';
+
+      document.getElementById('btn-export').addEventListener('click', () => {
+        previousModeBeforeExport = state.mode;
+        state.mode = 'EXPORT';
+        document.getElementById('export-status').textContent = '';
+        document.getElementById('export-overlay').classList.remove('hidden');
+      });
+
+      document.getElementById('btn-close-export').addEventListener('click', () => {
+        document.getElementById('export-overlay').classList.add('hidden');
+        state.mode = previousModeBeforeExport;
+      });
+
+      document.getElementById('btn-share-html').addEventListener('click', async () => {
+        const statusEl = document.getElementById('export-status');
+        try {
+          const file = new File([CLEAN_HTML_SNAPSHOT], 'embercrest-ios.html', { type: 'text/html' });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              files: [file],
+              title: 'Embercrest: Isometric Pixel Quest'
+            });
+            statusEl.textContent = 'Shared! Choose "Save to Files" to play offline anytime.';
+            return;
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+        document.getElementById('btn-download-html').click();
+      });
+
+      document.getElementById('btn-download-html').addEventListener('click', () => {
+        const statusEl = document.getElementById('export-status');
+        try {
+          const blob = new Blob([CLEAN_HTML_SNAPSHOT], { type: 'text/html;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'embercrest-ios.html';
+          a.rel = 'noopener';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          statusEl.textContent = 'Download triggered! Tap Download in Safari, then open in Files.';
+        } catch (_) {
+          statusEl.textContent = 'Use "Copy Code" if this WebView blocks file downloads.';
+        }
+      });
+
+      document.getElementById('btn-copy-html').addEventListener('click', async () => {
+        const statusEl = document.getElementById('export-status');
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(CLEAN_HTML_SNAPSHOT);
+            statusEl.textContent = 'Full HTML copied to clipboard!';
+            return;
+          }
+        } catch (_) {}
+
+        const textarea = document.createElement('textarea');
+        textarea.value = CLEAN_HTML_SNAPSHOT;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.top = '0';
+        textarea.style.left = '0';
+        textarea.style.opacity = '0.01';
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        textarea.setSelectionRange(0, textarea.value.length);
+        try {
+          document.execCommand('copy');
+          statusEl.textContent = 'Full HTML copied to clipboard!';
+        } catch (_) {
+          statusEl.textContent = 'Copy blocked in this preview — open in Safari to Share/Save.';
+        }
+        document.body.removeChild(textarea);
+      });
+
+      // ------------------------------------------------------------------------
+      // 16. RESILIENT ANIMATION LOOP & IMMEDIATE INITIAL RENDER
+      // ------------------------------------------------------------------------
+      let lastTime = performance.now();
+
+      function gameLoop(now) {
+        const dt = clamp(((now || performance.now()) - lastTime) / 1000, 0.001, 0.05);
+        lastTime = now || performance.now();
+        try {
+          update(dt);
+          render();
+        } catch (err) {
+          console.error('Embercrest frame recovery:', err);
+          resizeCanvas();
+          if (state.mode === 'FORGE_MODAL') {
+            advanceFromForgeModal();
+          }
+        }
+        requestAnimationFrame(gameLoop);
+      }
+
+      function initAndStart() {
+        resizeCanvas();
+        loadStage(0, false);
+        state.mode = 'TITLE';
+        render();
+        requestAnimationFrame(gameLoop);
+      }
+
+      // Installable PWA support. Service workers require HTTPS (or localhost).
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./service-worker.js').catch(err => {
+            console.warn('Embercrest offline support could not be enabled:', err);
+          });
+        });
+      }
+
+      initAndStart();
+      window.addEventListener('DOMContentLoaded', () => {
+        resizeCanvas();
+        render();
+      });
+      window.addEventListener('load', () => {
+        resizeCanvas();
+        render();
+      });
+    })();
+  </script>
+</body>
+</html>
